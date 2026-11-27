@@ -1,6 +1,7 @@
 // Activity log listing and export (CSV / JSON).
 import { Router } from 'express';
 import { queryEvents, exportEvents } from '../libs/events.js';
+import { csvCell } from '../libs/csv.js';
 
 const router = Router();
 
@@ -16,14 +17,6 @@ function filtersFrom(q) {
     page: pick('page'),
     pageSize: pick('pageSize'),
   };
-}
-
-// CSV cell: quote everything, double quotes, and neutralise spreadsheet
-// formula injection (cells starting with = + - @ tab CR).
-function csvCell(v) {
-  let s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
 }
 
 router.get('/', (req, res) => {

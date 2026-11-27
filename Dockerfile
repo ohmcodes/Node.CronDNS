@@ -31,7 +31,7 @@ RUN mkdir -p /data /data/backups && chown -R node:node /data
 
 ENV NODE_ENV=production \
     DATA_DIR=/data \
-    PORT=8080 \
+    PORT=3015 \
     HOST_PROC=/host/proc \
     HOST_SYS=/host/sys \
     NPM_CONFIG_CACHE=/tmp/.npm \
@@ -39,11 +39,11 @@ ENV NODE_ENV=production \
 
 USER node
 
-EXPOSE 8080
+EXPOSE 3015
 VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1
+  CMD wget -qO- http://127.0.0.1:3015/healthz || exit 1
 
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "server/index.js"]

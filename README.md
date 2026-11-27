@@ -9,6 +9,7 @@ More screenshots (setup wizard, 2FA, metrics, themes, activity log, mobile) are 
 ## Features
 
 - **Scheduled DDNS updates** per subdomain, using standard cron expressions with a human-readable hint and a live countdown to the next run.
+- **CSV import/export of jobs**, with a dry-run preview before importing. Passwords are only exported with a 2FA code.
 - **Live public IP** in the header. When it changes, every enabled job runs straight away.
 - **Subdomain create/delete through the Namecheap API**, with a diff preview, an automatic backup before each change and one-click restore.
 - **Health dot** per subdomain: green (DNS resolves and HTTP responds), amber (resolves, no HTTP), red (does not resolve).

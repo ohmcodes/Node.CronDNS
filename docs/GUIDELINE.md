@@ -103,7 +103,7 @@ Each section follows the same pattern: **Decision**, **Why**, **Guardrails** (wh
 - Never log secrets or put them in events. Mask DDNS passwords as `********` in command previews.
 - Changing `ENCRYPTION_KEY` makes old secrets unreadable. If key rotation is ever added, it must re-encrypt every secret in one transaction.
 - `libs/keyCheck.js` stores an encrypted canary on first boot and refuses to start when it no longer decrypts. Without it a changed key fails silently: every 2FA code is "invalid" and the admin is locked out with no clue why. `reset-admin` deletes the canary so a new key can be adopted.
-- **Step-up 2FA** (`functions/stepUp.js`): deleting a job and every Namecheap write (apply, restore) need a fresh code in the request body. A stolen or unattended session can browse but cannot destroy anything. Codes are single-use, and failures count toward the login lockout so the prompt cannot be brute-forced.
+- **Step-up 2FA** (`functions/stepUp.js`): deleting a job, every Namecheap write (apply, restore), a jobs CSV import and an export that includes secrets need a fresh code in the request body (or the `X-2FA-Code` header for CSV uploads). A stolen or unattended session can browse but cannot destroy anything. Codes are single-use, and failures count toward the login lockout so the prompt cannot be brute-forced.
 
 ## 7. No CDN: CSP `'self'`
 
@@ -161,3 +161,12 @@ Each section follows the same pattern: **Decision**, **Why**, **Guardrails** (wh
 - **API contract.** `docs/API.md` is the contract between backend and frontend. Change both sides and the doc in the same commit.
 - **Thin server.** `server/index.js` stays a bootstrap. New logic goes in `functions/` or `libs/`.
 - **Docs are part of done.** Update CHANGELOG.md, FEATURES.md and the relevant guide with each user-visible change.
+
+## 11. CSV import: dry run first, same validation as the API
+
+`functions/jobsCsv.js` never trusts a spreadsheet:
+
+- **Dry run, then apply.** `planImport()` works out what each row would do without writing anything, and the UI shows it. `applyImport()` runs the same plan again on the server and only then writes, so a stale preview can't sneak changes in.
+- **One set of rules.** Each row goes through `validateBody()`, the same function the create/edit API uses. An import can't create a job the form would refuse (bad cron, subdomain as domain, shell mode while it's disabled).
+- **Secrets stay out by default.** `raw_command` counts as a secret because people paste the DDNS password into it. Exporting secrets and importing both need step-up 2FA.
+- **Round-trip safe.** `libs/csv.js` quotes every cell and neutralises spreadsheet formulas with a leading `'`, and `csvValue()` removes it on import, so export → edit → import doesn't corrupt passwords that start with `-` or `=`.

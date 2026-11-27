@@ -64,6 +64,13 @@ Job object:
 - `POST /api/jobs/:id/run` → `{ status: "ok"|"error", message, ip }`. Runs immediately with trigger `manual`.
 - **Step-up 2FA:** job delete, DNS apply and DNS restore need a fresh code in the body as `totp` (6-digit TOTP or a recovery code), even when logged in. No code gives 403 `STEP_UP_REQUIRED`; a wrong or already-used code gives 403 `STEP_UP_FAILED` and counts toward the login lockout (429 `LOCKED`).
 - `DELETE /api/jobs/:id` with body `{ totp, previewId? }`. If `previewId` is given (from a `remove` preview), the Namecheap change is applied first. If that fails, the job is **kept** and the call returns 502. Returns `{ ok: true, backupFile? }`.
+### Jobs CSV
+Columns: `domain, subdomain, description, mode, schedule, enabled, ddns_password, raw_command`. Cells that start with `= + - @` are written with a leading `'` (spreadsheet formula guard), which the import strips again.
+- `GET /api/jobs/export.csv` downloads every job **without** secrets (`ddns_password` and `raw_command` left blank).
+- `POST /api/jobs/export.csv` `{ totp }` downloads every job **with** DDNS passwords and shell commands. Step-up 2FA.
+- `POST /api/jobs/import/preview` with the CSV as the body (`Content-Type: text/csv`, max 1 MB, 1000 rows) is a dry run that changes nothing. It returns `{ rows: [{ line, domain, subdomain, action, changes?, error? }], counts: { create, update, unchanged, error } }`. `action` is `create | update | unchanged | error`.
+- `POST /api/jobs/import` takes the same body plus the header `X-2FA-Code` (step-up 2FA). It applies the valid rows and returns `{ created, updated, unchanged, skipped, failed: [{ line, error }], rows }`. Rows match existing jobs by domain + subdomain. A blank `ddns_password` / `raw_command` keeps the stored value, and a blank `enabled` keeps the current state (new jobs default to enabled).
+
 - `GET /api/cron/describe?expr=*/5 * * * *` → `{ valid, description, next: [iso, iso, iso] }`
 
 ## Namecheap DNS (getHosts/setHosts)

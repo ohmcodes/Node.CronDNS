@@ -3,8 +3,10 @@
 // but cannot delete jobs or rewrite DNS records at Namecheap.
 //
 // Used for: DELETE /api/jobs/:id (with or without Namecheap removal),
-//           POST /api/dns/apply and POST /api/dns/restore.
-// The code goes in the JSON body as `totp`: a 6-digit TOTP or a recovery code.
+//           POST /api/dns/apply, POST /api/dns/restore,
+//           POST /api/jobs/import and a jobs export that includes secrets.
+// The code goes in the JSON body as `totp` (or the X-2FA-Code header for CSV
+// uploads): a 6-digit TOTP or a recovery code.
 // A TOTP code is single-use (replay protection), so a code just used to log in is
 // refused; the user waits for the next one. Failures count toward the login lockout.
 import { HttpError } from '../libs/errors.js';
@@ -36,7 +38,8 @@ export function requireStepUp(action) {
     if (locked > 0) {
       throw new HttpError(429, `Too many failed attempts. Try again in ${Math.ceil(locked / 60000)} minute(s).`, 'LOCKED');
     }
-    const code = req.body?.totp;
+    // JSON bodies carry the code as `totp`; raw CSV uploads send it in the X-2FA-Code header.
+    const code = req.body?.totp ?? req.get?.('x-2fa-code');
     if (code === undefined || code === null || String(code).trim() === '') {
       throw new HttpError(403, 'Enter your 2FA code to confirm this action', 'STEP_UP_REQUIRED');
     }

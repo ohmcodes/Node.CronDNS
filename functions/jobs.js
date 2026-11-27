@@ -66,7 +66,7 @@ export function getJob(id) {
  * Validate a create/update body. `existing` is the current row for updates,
  * which lets an empty password keep the stored one.
  */
-function validateBody(body, existing = null) {
+export function validateBody(body, existing = null) {
   const b = body && typeof body === 'object' ? body : {};
   const domain = normalizeDomain(b.domain);
   const subdomain = normalizeHost(b.subdomain ?? '');

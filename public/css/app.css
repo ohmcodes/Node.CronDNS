@@ -117,6 +117,19 @@ main.container { flex: 1; padding-top: 24px; padding-bottom: 40px; display: grid
   border-bottom: 1px solid var(--line);
 }
 .panel-body { padding: 16px 20px; }
+input[type="file"] {
+  font: inherit; color: var(--text-dim); max-width: 100%;
+  padding: 8px; border: 1px dashed var(--line); border-radius: var(--radius-sm);
+  background: rgba(var(--accent-rgb), 0.03);
+}
+input[type="file"]::file-selector-button {
+  font: inherit; margin-right: 10px; padding: 6px 12px; cursor: pointer;
+  border: 1px solid var(--accent); border-radius: var(--radius-sm);
+  background: rgba(var(--accent-rgb), 0.1); color: var(--accent-text);
+}
+.import-preview { max-height: 320px; overflow: auto; }
+.import-preview tr.import-error td:last-child { color: var(--err); }
+.panel-head .head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .panel-head .head-left { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; min-width: 0; }
 
 /* ---------- Header ---------- */

@@ -8,6 +8,7 @@ import { openJobForm } from './job-form.js';
 import { openSettings } from './settings.js';
 import { openModal, totpField, isStepUpError } from './modal.js';
 import { requestPreview, renderDiff } from './dns-diff.js';
+import { openExportModal, openImportModal } from './jobs-csv.js';
 import { el, html, busy, fqdn, timeAgo } from './util.js';
 import { toast } from './toast.js';
 
@@ -40,6 +41,11 @@ document.getElementById('add-entry').addEventListener('click', async () => {
   const saved = await openJobForm({ job: null, meta: metaStore.get(), liveIp: liveIp() });
   if (saved) table.upsert(saved);
 });
+
+document.getElementById('export-jobs').addEventListener('click', () => openExportModal());
+document.getElementById('import-jobs').addEventListener('click', () => openImportModal({
+  onDone: async () => { try { table.setJobs(await get('/api/jobs')); } catch { /* WS 'jobs' will catch up */ } },
+}));
 
 onSettings(() => openSettings());
 

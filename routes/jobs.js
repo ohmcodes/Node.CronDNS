@@ -1,5 +1,5 @@
 // Job CRUD, manual run, delete (optionally with Namecheap record removal), cron describe.
-import { Router } from 'express';
+import express, { Router } from 'express';
 import cronstrue from 'cronstrue';
 import { Cron } from 'croner';
 import { HttpError, badRequest } from '../libs/errors.js';
@@ -9,6 +9,8 @@ import { runJob } from '../functions/scheduler.js';
 import { checkJob } from '../functions/health.js';
 import { getPreview, applyPreview } from '../functions/namecheapApi.js';
 import { requireStepUp } from '../functions/stepUp.js';
+import { exportJobsCsv, planImport, applyImport } from '../functions/jobsCsv.js';
+import { logEvent } from '../libs/events.js';
 
 const router = Router();
 
@@ -26,6 +28,58 @@ router.post('/jobs', (req, res) => {
   const job = createJob(req.body);
   checkJob(job.id).catch(() => {});
   res.status(201).json(job);
+});
+
+// ---- CSV export / import (functions/jobsCsv.js). Declared before /jobs/:id. ----
+
+function sendCsv(res, csv) {
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="crondns-jobs-${stamp}.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(csv);
+}
+
+// Without secrets: a plain download link is enough.
+router.get('/jobs/export.csv', (req, res) => {
+  const { csv, count } = exportJobsCsv({ includeSecrets: false });
+  logEvent({ type: 'job.update', message: `Exported ${count} job(s) to CSV (without passwords)`, data: { count, includeSecrets: false } });
+  sendCsv(res, csv);
+});
+
+// With DDNS passwords and shell commands: needs a fresh 2FA code.
+router.post('/jobs/export.csv', requireStepUp('jobs export with secrets'), (req, res) => {
+  const { csv, count } = exportJobsCsv({ includeSecrets: true });
+  logEvent({
+    type: 'job.update',
+    level: 'warn',
+    message: `Exported ${count} job(s) to CSV including DDNS passwords and shell commands`,
+    data: { count, includeSecrets: true },
+  });
+  sendCsv(res, csv);
+});
+
+// CSV uploads arrive as text/csv (up to 1 MB), not JSON.
+const csvBody = express.text({ type: ['text/csv', 'text/plain', 'application/vnd.ms-excel'], limit: '1mb' });
+const csvText = (req) => {
+  if (typeof req.body !== 'string' || !req.body.trim()) throw badRequest('Send the CSV file as the request body (Content-Type: text/csv)');
+  return req.body;
+};
+
+// Dry run: what would be created, updated, left alone or rejected. Changes nothing.
+router.post('/jobs/import/preview', csvBody, (req, res) => {
+  const { rows, counts } = planImport(csvText(req));
+  res.json({ rows, counts });
+});
+
+// Apply: creates/updates the valid rows; needs a fresh 2FA code (X-2FA-Code header).
+router.post('/jobs/import', csvBody, requireStepUp('jobs CSV import'), (req, res) => {
+  const result = applyImport(csvText(req));
+  for (const row of result.rows) if (row.action === 'create' || row.action === 'update') {
+    const job = listJobs().find((j) => j.domain === row.domain && j.subdomain === row.subdomain);
+    if (job) checkJob(job.id).catch(() => {});
+  }
+  res.json(result);
 });
 
 router.get('/jobs/:id', (req, res) => {

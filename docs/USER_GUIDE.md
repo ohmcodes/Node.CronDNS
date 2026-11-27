@@ -196,6 +196,15 @@ The **structured equivalent** is just: Domain `domain`, Subdomain `subdomain`, D
 
 > **Risk:** with `ALLOW_SHELL_COMMANDS=true`, anyone who gets admin access can run any command in the container. Raw commands are also stored as typed, so a password inside one is not masked the way the structured password field is. Use structured mode unless you really need something custom.
 
+### Import and export (CSV)
+
+Use **Export** and **Import** next to **Add entry** to move jobs in and out as a CSV file. This is handy for backups, for editing many jobs in a spreadsheet, or for moving to another CronDNS.
+
+- **Export** downloads every job. By default the DDNS passwords and shell commands are left out. Tick **Include DDNS passwords and shell commands** to include them; that needs your 2FA code, and the file then holds your passwords in plain text, so keep it safe.
+- **Import:** pick a `.csv` file. CronDNS first shows what each row would do: **new**, **updated** (with the fields that change), **unchanged**, or an **error** with its line number. Rows with errors are skipped. Enter your 2FA code and click **Import** to apply the rest. **Download a template** gives you a file with the right columns.
+
+Columns: `domain`, `subdomain` and `schedule` are required. `description`, `mode` (`structured` or `shell`), `enabled` (`true`/`false`), `ddns_password` and `raw_command` are optional. Rows are matched to existing jobs by domain + subdomain. A blank password or command keeps the one already stored, so you can re-import an export without secrets to change schedules or descriptions. New structured jobs need a `ddns_password`.
+
 ### Run now
 
 The run button runs the job immediately (trigger `manual`) and shows the result. Every run is logged on the Activity screen with its trigger: schedule, manual or IP change.

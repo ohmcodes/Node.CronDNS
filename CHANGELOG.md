@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **Metrics:** each panel's graph now follows the tile or meter you click (CPU, memory, swap, load, network, each disk, container PIDs). CPU is shown by default.
+- **Jobs CSV import/export:** export every job (DDNS passwords and shell commands only with a 2FA code) and import a CSV with a dry-run preview of new, updated, unchanged and invalid rows. Rows match by domain + subdomain; blank secrets keep the stored ones.
 - **Pagination:** the jobs table and the Activity log have a pager with first/previous/numbered/next/last buttons and a rows-per-page choice that is remembered in the browser.
 - **Step-up 2FA:** deleting a job (with or without removing it from Namecheap), applying a Namecheap DNS change and restoring a backup each ask for a fresh 2FA code.
 - **Encryption key check:** the server refuses to start, with a clear message, when `ENCRYPTION_KEY` does not match the one the database was encrypted with.

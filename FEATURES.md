@@ -28,6 +28,7 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Live next-run countdown | Done |
 | Enable / disable toggle | Done |
 | Run now | Done |
+| CSV export (secrets optional, 2FA-protected) and import with a dry-run preview | Done |
 | Structured mode (Namecheap DDNS URL built in code, XML reply checked) | Done |
 | Raw shell mode with `{{IP}}` placeholder, timeout and output cap (opt-in) | Done |
 | DDNS password encrypted at rest, masked in previews | Done |
