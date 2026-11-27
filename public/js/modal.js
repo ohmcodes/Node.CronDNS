@@ -71,6 +71,42 @@ export function openModal({ title, body, actions = [], wide = false, dismissible
 }
 
 /**
+ * A "2FA code" input for step-up confirmation of destructive actions
+ * (job delete, Namecheap apply/restore). The server expects it as body.totp.
+ * Returns { node, input, value(), clear(), focus() }.
+ */
+export function totpField({ hint = 'Enter the current code from your authenticator app (or a recovery code).' } = {}) {
+  const id = `totp-${Math.random().toString(36).slice(2, 9)}`;
+  const input = el('input', {
+    id,
+    class: 'input mono totp-input',
+    type: 'text',
+    inputmode: 'numeric',
+    autocomplete: 'one-time-code',
+    maxlength: '9',
+    placeholder: '000000',
+    spellcheck: 'false',
+    'aria-describedby': `${id}-hint`,
+  });
+  const node = el('div', { class: 'field totp-field' },
+    el('label', { class: 'label', for: id, text: '2FA code' }),
+    input,
+    el('small', { id: `${id}-hint`, class: 'dim', text: hint }));
+  return {
+    node,
+    input,
+    value: () => input.value.trim(),
+    clear: () => { input.value = ''; },
+    focus: () => setTimeout(() => input.focus(), 0),
+  };
+}
+
+/** True when an API error means the step-up 2FA code was missing or wrong. */
+export function isStepUpError(err) {
+  return !!err && (err.code === 'STEP_UP_FAILED' || err.code === 'STEP_UP_REQUIRED');
+}
+
+/**
  * confirmModal({ title, message, confirmLabel, danger, checkbox: { label, checked } })
  * Resolves { confirmed: true, checked } or null when cancelled.
  */

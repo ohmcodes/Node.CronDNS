@@ -2,6 +2,7 @@
 import { get, post, patch, errorMessage } from './api.js';
 import { html, raw, icons, formatCountdown, formatDateTime, timeAgo, fqdn } from './util.js';
 import { toast } from './toast.js';
+import { createPager } from './pager.js';
 
 const describeCache = new Map(); // expr -> description | Promise
 
@@ -36,8 +37,19 @@ function lastResultCell(job, liveIp) {
     </div>`;
 }
 
-export function createJobsTable(root, { onEdit, onDelete, getLiveIp }) {
+export function createJobsTable(root, { onEdit, onDelete, getLiveIp, pagerRoot }) {
   let jobs = [];
+  let page = 1;
+  // Client-side paging: the server returns every job (a personal install has few).
+  const pager = pagerRoot
+    ? createPager(pagerRoot, {
+      pageSizes: [10, 25, 50, 100],
+      pageSize: 10,
+      storageKey: 'crondns.jobsPageSize',
+      label: 'jobs',
+      onChange: (s) => { page = s.page; render(); },
+    })
+    : null;
   const running = new Set();
   const expanded = new Set();
   const busyToggle = new Set();
@@ -128,11 +140,21 @@ export function createJobsTable(root, { onEdit, onDelete, getLiveIp }) {
   }
 
   function render() {
+    let visible = jobs;
+    if (pager) {
+      const size = pager.state.pageSize;
+      const pages = Math.max(1, Math.ceil(jobs.length / size));
+      page = Math.min(Math.max(1, page), pages); // e.g. after deleting the last row of a page
+      pager.update({ page, total: jobs.length });
+      // Hide the control while everything fits on one page of the smallest size.
+      pagerRoot.classList.toggle('hidden', jobs.length <= 10);
+      visible = jobs.slice((page - 1) * size, page * size);
+    }
     if (!jobs.length) {
       tbody.innerHTML = html`<tr><td colspan="10" class="empty-state">No entries yet. Use <b>Add entry</b> to schedule your first Dynamic DNS update.</td></tr>`;
       return;
     }
-    tbody.innerHTML = jobs.map(row).join('');
+    tbody.innerHTML = visible.map(row).join('');
     tick();
   }
 

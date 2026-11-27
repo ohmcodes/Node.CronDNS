@@ -2,8 +2,9 @@
 
 **A private, self-hosted dashboard that keeps your Namecheap Dynamic DNS records pointed at your home IP and creates or deletes subdomains for you.** No more logging in to Namecheap and hand-editing crontab lines.
 
-![CronDNS dashboard](assets/screenshot.png)
-<!-- Screenshot placeholder: add assets/screenshot.png -->
+![CronDNS dashboard](docs/screenshots/09-dashboard-job.jpg)
+
+More screenshots (setup wizard, 2FA, metrics, themes, activity log, mobile) are in [docs/screenshots](docs/screenshots/).
 
 ## Features
 
@@ -76,7 +77,8 @@ All settings live in `.env`. See [.env.example](.env.example) for comments on ea
 | `IP_POLL_SECONDS` | `60` | Public IP check interval |
 | `HEALTH_CHECK_SECONDS` | `60` | DNS and HTTP health check interval |
 | `METRICS_INTERVAL_MS` | `2000` | Metrics push interval |
-| `LOG_RETENTION_DAYS` | `30` | Activity log retention |
+| `LOG_RETENTION` | `30d` | How long Activity log events are kept: `30d`, `12w`, `6m`, `1y`; `0` = forever |
+| `LOG_MAX_EVENTS` | `0` | Keep at most this many events (oldest deleted first); `0` = no limit |
 | `ALLOW_SHELL_COMMANDS` | `false` | Enables raw shell job mode (dangerous) |
 | `SHELL_TIMEOUT_MS` | `30000` | Shell command timeout |
 | `NAMECHEAP_SANDBOX` | `false` | Use the Namecheap API sandbox |

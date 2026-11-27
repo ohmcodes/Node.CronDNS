@@ -5,6 +5,7 @@ import { EventEmitter } from 'node:events';
 import { db } from './db.js';
 import { config } from './config.js';
 import { logger } from './logger.js';
+import { retentionCutoff, describeRetention } from './retention.js';
 
 export const bus = new EventEmitter();
 bus.setMaxListeners(50);
@@ -108,17 +109,34 @@ export function exportEvents(filters = {}, cap = 100000) {
   return db.prepare(`SELECT * FROM events ${sql} ORDER BY id DESC LIMIT ?`).all(...params, cap).map(rowToEvent);
 }
 
-export function pruneEvents(days = config.logRetentionDays) {
-  const cutoff = new Date(Date.now() - days * 86400000).toISOString();
-  const res = db.prepare('DELETE FROM events WHERE at < ?').run(cutoff);
-  if (res.changes) logger.info(`Pruned ${res.changes} events older than ${days} days`);
-  return res.changes;
+/**
+ * Apply both retention rules: delete events older than the LOG_RETENTION window,
+ * then keep only the newest LOG_MAX_EVENTS rows (when set). Returns rows deleted.
+ */
+export function pruneEvents(rule = config.logRetention, maxEvents = config.logMaxEvents, now = new Date()) {
+  let deleted = 0;
+  const cutoff = retentionCutoff(rule, now);
+  if (cutoff) {
+    const res = db.prepare('DELETE FROM events WHERE at < ?').run(cutoff.toISOString());
+    if (res.changes) logger.info(`Pruned ${res.changes} events older than ${describeRetention(rule)}`);
+    deleted += Number(res.changes);
+  }
+  if (maxEvents > 0) {
+    // ids only grow, so "newest N" is the top N ids.
+    const res = db
+      .prepare('DELETE FROM events WHERE id <= (SELECT id FROM events ORDER BY id DESC LIMIT 1 OFFSET ?)')
+      .run(maxEvents);
+    if (res.changes) logger.info(`Pruned ${res.changes} events over the ${maxEvents}-event cap`);
+    deleted += Number(res.changes);
+  }
+  return deleted;
 }
 
 let pruneTimer = null;
 export function startEventPruning() {
   pruneEvents();
-  pruneTimer = setInterval(() => pruneEvents(), 24 * 3600 * 1000);
+  // Hourly so the LOG_MAX_EVENTS cap is enforced promptly; the date rule is cheap.
+  pruneTimer = setInterval(() => pruneEvents(), 3600 * 1000);
   pruneTimer.unref();
 }
 export function stopEventPruning() {

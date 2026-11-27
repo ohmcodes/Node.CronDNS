@@ -8,6 +8,7 @@ import { listJobs, getJob, getJobRow, createJob, updateJob, setJobEnabled, delet
 import { runJob } from '../functions/scheduler.js';
 import { checkJob } from '../functions/health.js';
 import { getPreview, applyPreview } from '../functions/namecheapApi.js';
+import { requireStepUp } from '../functions/stepUp.js';
 
 const router = Router();
 
@@ -47,7 +48,9 @@ router.post('/jobs/:id/run', async (req, res) => {
   res.json(await runJob(id, 'manual'));
 });
 
-router.delete('/jobs/:id', async (req, res) => {
+// Deleting needs a fresh 2FA code (body.totp); see functions/stepUp.js. The job is
+// looked up first so a bad id is a 404 and doesn't burn the user's code.
+router.delete('/jobs/:id', (req, res, next) => { getJobRow(parseId(req)); next(); }, requireStepUp('job delete'), async (req, res) => {
   const id = parseId(req);
   const row = getJobRow(id);
   const previewId = req.body?.previewId;

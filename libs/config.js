@@ -9,6 +9,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { parseRetention } from './retention.js';
 
 const env = process.env;
 
@@ -94,7 +95,9 @@ export const config = Object.freeze({
   shellTimeoutMs: int(env.SHELL_TIMEOUT_MS, 30000, 1000),
   namecheapSandbox: bool(env.NAMECHEAP_SANDBOX, false),
   namecheapDdnsUrl: env.NAMECHEAP_DDNS_URL || 'https://dynamicdns.park-your-domain.com/update',
-  logRetentionDays: int(env.LOG_RETENTION_DAYS, 30, 1),
+  // LOG_RETENTION (e.g. 30d, 6m, 1y, 0 = forever) wins; LOG_RETENTION_DAYS is the old name.
+  logRetention: Object.freeze(parseRetention(env.LOG_RETENTION, env.LOG_RETENTION_DAYS)),
+  logMaxEvents: int(env.LOG_MAX_EVENTS, 0, 0),
   sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 30, 1),
   logLevel: (env.LOG_LEVEL || 'info').toLowerCase(),
   hostProc: env.HOST_PROC || '/host/proc',

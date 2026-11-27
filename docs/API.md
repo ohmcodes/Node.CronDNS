@@ -9,7 +9,7 @@ This is the shared contract between the backend (`routes/`, `functions/`, `libs/
   - `401` `{code:"AUTH"}` means you're not logged in.
   - `409` `{code:"SETUP_REQUIRED"}` means no admin exists yet.
 - All times are ISO 8601 strings in UTC.
-- Other error codes the backend uses: `400 VALIDATION | BAD_JSON | BAD_CODE`, `401 BAD_CREDENTIALS | BAD_TOKEN`, `403 CSRF | SETUP_DONE | TOKEN_REQUIRED | ACCOUNT_REQUIRED | SHELL_DISABLED`, `404 NOT_FOUND`, `409 CONFLICT | STALE_PREVIEW | NOT_NAMECHEAP_DNS`, `410 PREVIEW_EXPIRED`, `429 LOCKED | RATE_LIMIT`, `502 NAMECHEAP`. `400 NAMECHEAP_NOT_CONFIGURED` means the Namecheap API settings are missing.
+- Other error codes the backend uses: `400 VALIDATION | BAD_JSON | BAD_CODE`, `401 BAD_CREDENTIALS | BAD_TOKEN`, `403 CSRF | STEP_UP_REQUIRED | STEP_UP_FAILED | SETUP_DONE | TOKEN_REQUIRED | ACCOUNT_REQUIRED | SHELL_DISABLED`, `404 NOT_FOUND`, `409 CONFLICT | STALE_PREVIEW | NOT_NAMECHEAP_DNS`, `410 PREVIEW_EXPIRED`, `429 LOCKED | RATE_LIMIT`, `502 NAMECHEAP`. `400 NAMECHEAP_NOT_CONFIGURED` means the Namecheap API settings are missing.
 - `GET /healthz` → `{ ok: true }` (no auth; used by the Docker HEALTHCHECK).
 
 ## Pages (HTML from `screens/`)
@@ -62,16 +62,17 @@ Job object:
 - `PUT /api/jobs/:id` takes the same body. An empty or missing `password` keeps the stored one. Returns `Job`.
 - `PATCH /api/jobs/:id/enabled` `{ enabled }` → `Job`
 - `POST /api/jobs/:id/run` → `{ status: "ok"|"error", message, ip }`. Runs immediately with trigger `manual`.
-- `DELETE /api/jobs/:id` with optional body `{ previewId }`. If `previewId` is given (from a `remove` preview), the Namecheap change is applied first. If that fails, the job is **kept** and the call returns 502. Returns `{ ok: true, backupFile? }`.
+- **Step-up 2FA:** job delete, DNS apply and DNS restore need a fresh code in the body as `totp` (6-digit TOTP or a recovery code), even when logged in. No code gives 403 `STEP_UP_REQUIRED`; a wrong or already-used code gives 403 `STEP_UP_FAILED` and counts toward the login lockout (429 `LOCKED`).
+- `DELETE /api/jobs/:id` with body `{ totp, previewId? }`. If `previewId` is given (from a `remove` preview), the Namecheap change is applied first. If that fails, the job is **kept** and the call returns 502. Returns `{ ok: true, backupFile? }`.
 - `GET /api/cron/describe?expr=*/5 * * * *` → `{ valid, description, next: [iso, iso, iso] }`
 
 ## Namecheap DNS (getHosts/setHosts)
 - `GET /api/settings` → `{ namecheap: { apiUser, username, clientIp, sandbox, hasApiKey }, allowShell }`
 - `PUT /api/settings` `{ namecheap: { apiUser, username, apiKey?, clientIp, sandbox } }` → same shape as GET. An empty `apiKey` keeps the stored one.
 - `POST /api/dns/preview` `{ domain, host, action: "add"|"remove", ip?, ttl? }` → `{ previewId, domain, before: Host[], after: Host[], added: Host[], removed: Host[] }`. `Host` is `{ name, type, address, ttl, mxPref? }`. The preview expires after 5 minutes.
-- `POST /api/dns/apply` `{ previewId }` → `{ ok: true, backupFile }`
+- `POST /api/dns/apply` `{ previewId, totp }` → `{ ok: true, backupFile }`
 - `GET /api/dns/backups?domain=` → `[{ file, domain, at, count }]`
-- `POST /api/dns/restore` `{ file }` → `{ ok: true, backupFile }`. The restore itself saves a backup first.
+- `POST /api/dns/restore` `{ file, totp }` → `{ ok: true, backupFile }`. The restore itself saves a backup first.
 
 ## Events (Activity screen)
 Event object: `{ id, at, type, level, jobId, message, data }`.

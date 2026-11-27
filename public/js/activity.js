@@ -1,4 +1,5 @@
 // Activity screen: filtered, paged event log with live tail and export.
+import { createPager } from './pager.js';
 import { get, errorMessage } from './api.js';
 import * as ws from './ws.js';
 import { initLayout, onSettings } from './layout.js';
@@ -9,14 +10,19 @@ import { toast } from './toast.js';
 const TYPES = ['job.run', 'ip.change', 'auth.login', 'auth.fail', 'auth.logout', 'setup', 'job.create', 'job.update', 'job.delete', 'dns.sethosts', 'dns.restore', 'system', 'error'];
 const LEVELS = ['info', 'warn', 'error'];
 const FILTER_KEYS = ['type', 'level', 'jobId', 'q', 'from', 'to'];
-const PAGE_SIZE = 50;
 
 const form = document.getElementById('filters');
 const tbody = document.querySelector('#events tbody');
 const totalEl = document.getElementById('total');
-const pageInfo = document.getElementById('page-info');
-const prevBtn = document.getElementById('prev');
-const nextBtn = document.getElementById('next');
+// Newest first: page 1 holds the latest events.
+const pager = createPager(document.getElementById('events-pager'), {
+  pageSizes: [25, 50, 100, 200],
+  pageSize: 50,
+  storageKey: 'crondns.activityPageSize',
+  label: 'events',
+  onChange: (s) => { page = s.page; load(); },
+});
+const pageSize = () => pager.state.pageSize;
 const liveToggle = document.getElementById('live');
 const exportCsv = document.getElementById('export-csv');
 const exportJson = document.getElementById('export-json');
@@ -125,16 +131,13 @@ async function load() {
   updateExportLinks(filters);
   tbody.setAttribute('aria-busy', 'true');
   try {
-    const r = await get('/api/events', { ...filters, page, pageSize: PAGE_SIZE });
+    const r = await get('/api/events', { ...filters, page, pageSize: pageSize() });
     total = r.total || 0;
     const items = r.items || [];
     if (!items.length) renderEmpty();
     else tbody.innerHTML = items.map((e) => rowHtml(e)).join('');
-    const pages = Math.max(1, Math.ceil(total / (r.pageSize || PAGE_SIZE)));
     totalEl.textContent = `${total} event${total === 1 ? '' : 's'}`;
-    pageInfo.textContent = `Page ${r.page || page} of ${pages}`;
-    prevBtn.disabled = page <= 1;
-    nextBtn.disabled = page >= pages;
+    pager.update({ page: r.page || page, total });
   } catch (err) {
     tbody.innerHTML = html`<tr><td colspan="6" class="empty-state error-text">${errorMessage(err)}</td></tr>`;
   } finally {
@@ -167,7 +170,8 @@ ws.on('event', (ev) => {
   totalEl.textContent = `${total} event${total === 1 ? '' : 's'}`;
   // Keep the page bounded.
   const rows = tbody.querySelectorAll('tr[data-id]');
-  for (let i = PAGE_SIZE; i < rows.length; i++) rows[i].remove();
+  for (let i = pageSize(); i < rows.length; i++) rows[i].remove();
+  pager.update({ total });
 });
 
 // Keep job names fresh (job created/renamed while watching).
@@ -193,8 +197,6 @@ document.getElementById('reset').addEventListener('click', () => {
   page = 1;
   load();
 });
-prevBtn.addEventListener('click', () => { if (page > 1) { page -= 1; load(); } });
-nextBtn.addEventListener('click', () => { page += 1; load(); });
 f('type').addEventListener('change', () => { page = 1; load(); });
 f('level').addEventListener('change', () => { page = 1; load(); });
 f('jobId').addEventListener('change', () => { page = 1; load(); });

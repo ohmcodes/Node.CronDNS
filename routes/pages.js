@@ -17,7 +17,9 @@ function sendScreen(res, file, next) {
 }
 
 // Static assets. Missing files fall through to the 404 handler.
-const staticOpts = { index: false, fallthrough: true, maxAge: '1h' };
+// maxAge 0: the browser revalidates every file with its ETag (cheap 304s), so an
+// upgraded CronDNS never runs a stale mix of old and new ES modules.
+const staticOpts = { index: false, fallthrough: true, maxAge: 0 };
 router.use('/public', express.static(path.join(ROOT, 'public'), staticOpts));
 router.use('/assets', express.static(path.join(ROOT, 'assets'), staticOpts));
 router.get('/vendor/chart.umd.js', (req, res, next) => {

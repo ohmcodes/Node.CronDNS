@@ -1,6 +1,6 @@
 // Settings modal: Namecheap API credentials + DNS backups (restore).
 import { get, put, post, errorMessage } from './api.js';
-import { openModal, confirmModal } from './modal.js';
+import { openModal, confirmModal, totpField } from './modal.js';
 import { el, html, raw, busy, formatDateTime } from './util.js';
 import { toast } from './toast.js';
 import { ipStore } from './layout.js';
@@ -126,8 +126,10 @@ export async function openSettings() {
     const btn = e.target.closest('[data-restore]');
     if (!btn) return;
     const file = btn.dataset.restore;
+    const code = totpField();
     const ok = await confirmModal({
       title: 'Restore DNS backup',
+      extra: code.node,
       message: `Replace ALL current host records for ${btn.dataset.domain} at Namecheap with the contents of ${file}? The current records are backed up first.`,
       confirmLabel: 'Restore',
       danger: true,
@@ -135,7 +137,7 @@ export async function openSettings() {
     if (!ok) return;
     const restore = busy(btn, 'Restoring…');
     try {
-      const r = await post('/api/dns/restore', { file });
+      const r = await post('/api/dns/restore', { file, totp: code.value() });
       toast(`Restored ${file}${r && r.backupFile ? ` (previous records saved to ${r.backupFile})` : ''}`, { type: 'ok' });
       await loadBackups();
     } catch (err) {

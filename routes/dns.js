@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { createPreview, applyPreview, listBackups, restoreBackup } from '../functions/namecheapApi.js';
 import { badRequest } from '../libs/errors.js';
+import { requireStepUp } from '../functions/stepUp.js';
 
 const router = Router();
 
@@ -11,7 +12,8 @@ router.post('/preview', async (req, res) => {
   res.json(await createPreview({ domain, host, action, ip, ttl }));
 });
 
-router.post('/apply', async (req, res) => {
+// Every write to Namecheap needs a fresh 2FA code (body.totp); see functions/stepUp.js.
+router.post('/apply', requireStepUp('Namecheap DNS change'), async (req, res) => {
   const previewId = req.body?.previewId;
   if (typeof previewId !== 'string' || !previewId) throw badRequest('previewId is required');
   const { backupFile } = await applyPreview(previewId);
@@ -22,7 +24,7 @@ router.get('/backups', (req, res) => {
   res.json(listBackups(typeof req.query.domain === 'string' && req.query.domain ? req.query.domain : undefined));
 });
 
-router.post('/restore', async (req, res) => {
+router.post('/restore', requireStepUp('Namecheap DNS restore'), async (req, res) => {
   const file = req.body?.file;
   if (typeof file !== 'string' || !file) throw badRequest('file is required');
   res.json(await restoreBackup(file));

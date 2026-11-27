@@ -12,12 +12,20 @@ import { startHealthMonitor, stopHealthMonitor } from '../functions/health.js';
 import { createApp } from './app.js';
 import { attachWebSocket } from '../routes/ws.js';
 import { getMeta } from '../routes/meta.js';
+import { verifyEncryptionKey } from '../libs/keyCheck.js';
 
 if (config.generatedSecrets.length) {
   logger.warn(
     `${config.generatedSecrets.join(' and ')} not set; generated and saved to ${config.secretsFile}. ` +
       'Back up this file: losing ENCRYPTION_KEY makes stored secrets unreadable.',
   );
+}
+
+try {
+  verifyEncryptionKey();
+} catch (err) {
+  logger.error(err.message);
+  process.exit(1);
 }
 
 const { app, store } = createApp();

@@ -140,7 +140,7 @@ A one-click restore is available for every backup.
 
 The header shows the logo, your **live public IP**, the theme switcher, the Activity tab and logout. The IP is checked every `IP_POLL_SECONDS` (default 60) against several providers. **When it changes, every enabled job runs straight away**, without waiting for its schedule, and the change is logged.
 
-The jobs table has one row per subdomain:
+The jobs table has one row per subdomain. With more than 10 jobs a pager appears under the table; pick 10, 25, 50 or 100 rows per page (remembered in this browser). The Activity screen has the same pager.
 
 | Column | Meaning |
 |---|---|
@@ -206,11 +206,11 @@ These need API access (section 3.2).
 
 **Create:** tick **Also create this subdomain at Namecheap** when adding a job. CronDNS reads the domain's records, adds an A record for the host pointing at the live IP, and shows the diff. Check that the only change is the added record, then confirm. A backup is saved and `setHosts` is called.
 
-**Delete:** click Delete on a job. The confirmation box removes the job, its schedule and its stored password. Tick **Also delete `sub.domain` from Namecheap** to remove the host's records too. You see a diff of what will be removed. If the Namecheap step fails, **the job is kept** and the error is shown, so the app and Namecheap never get out of step.
+**Delete:** click Delete on a job. The confirmation box removes the job, its schedule and its stored password. **Every delete asks for a fresh 2FA code** from your authenticator app (a recovery code also works), even though you are logged in. A code you just used to log in is refused; wait for the next one. Tick **Also delete `sub.domain` from Namecheap** to remove the host's records too. You see a diff of what will be removed, and the 2FA code is asked on that screen instead. If the Namecheap step fails, **the job is kept** and the error is shown, so the app and Namecheap never get out of step.
 
 ## 7. Backups and restore
 
-Every `setHosts` (create, delete or restore) first saves the domain's previous records as JSON in `data/backups/`. In Settings, under **Backups**, pick a domain to list its backups and click **Restore** to put that record set back. The restore itself saves a backup first, so it can be undone too.
+Every `setHosts` (create, delete or restore) first saves the domain's previous records as JSON in `data/backups/`. In Settings, under **Backups**, pick a domain to list its backups and click **Restore** to put that record set back. Like every change written to Namecheap, a restore asks for your 2FA code. The restore itself saves a backup first, so it can be undone too.
 
 ## 8. Activity screen
 
@@ -224,7 +224,12 @@ Open **Activity** in the header. It lists:
 - Namecheap DNS changes and restores, with the backup file
 - Errors
 
-Filter by type, level, job, text and date range. Results are paged, newest first. Turn on **Live tail** to see new events as they happen. **Export** downloads the current filtered view as CSV or JSON. Events older than `LOG_RETENTION_DAYS` (default 30) are deleted automatically.
+Filter by type, level, job, text and date range. Results are paged, newest first. Turn on **Live tail** to see new events as they happen. **Export** downloads the current filtered view as CSV or JSON. Old events are deleted automatically, checked every hour. Two settings in `.env` control this:
+
+- `LOG_RETENTION`: how long events are kept, as a number plus a unit: `d` days, `w` weeks, `m` months, `y` years (e.g. `30d`, `6m`, `1y`). The default is `30d`; `0` keeps events forever.
+- `LOG_MAX_EVENTS`: the most events to keep; the oldest are deleted first. The default `0` means no limit.
+
+When both are set, both apply. The older name `LOG_RETENTION_DAYS` still works if `LOG_RETENTION` is not set.
 
 ## 9. Metrics
 
@@ -232,6 +237,8 @@ The metrics panel updates every 2 seconds:
 
 - **Container**: CPU, memory against its limit, network, process count, read from the container's cgroup.
 - **Host**: CPU, cores, load, memory, swap, disks, network, uptime, hostname and OS, read from the host's `/proc` and `/sys`, which `docker-compose.yaml` mounts read-only at `/host/proc` and `/host/sys`.
+
+Each column has one live graph. It shows **CPU** by default; click any tile or meter (Memory, Swap, Load, Net RX/TX, a disk, or PIDs for the container) to graph that one instead. Every metric keeps the last ~2 minutes of history, so switching shows its recent trend straight away. Cores and Uptime are not graphed.
 
 When CronDNS runs outside Docker, a single **System** view is shown. On Docker Desktop (Windows/macOS) the "host" is Docker's Linux VM, not your PC.
 
@@ -286,4 +293,6 @@ If you let CronDNS generate its keys, `data/secrets.json` is part of that backup
 | Raw shell option is missing | Set `ALLOW_SHELL_COMMANDS=true` and restart |
 | Health dot is amber | The name resolves but no web server answers. That is fine for non-web hosts. |
 | Host metrics are empty | Check the `/proc` and `/sys` mounts in `docker-compose.yaml` |
+| Container exits with "ENCRYPTION_KEY does not match" | `ENCRYPTION_KEY` changed since setup (a new `.env`, or `secrets.json` lost). Put the original key back. If it is gone, run `docker compose run --rm crondns npm run reset-admin`, start again, then re-enter each job's DDNS password and the Namecheap API key. |
+| Delete or Apply says "Invalid or already-used 2FA code" | Each code works once. Wait for the next code from your authenticator app. |
 | Deploy token not in logs | An admin already exists. Use the reset steps in section 2. |

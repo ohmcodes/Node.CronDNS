@@ -1,6 +1,6 @@
 // Namecheap setHosts preview → diff modal → apply.
 import { post, errorMessage } from './api.js';
-import { openModal } from './modal.js';
+import { openModal, totpField, isStepUpError } from './modal.js';
 import { el, html, raw, busy } from './util.js';
 import { toast } from './toast.js';
 
@@ -46,12 +46,14 @@ export async function showDiffModal(preview, { title, confirmLabel = 'Apply to N
   const note = el('div', { class: 'callout warn' });
   note.innerHTML = html`Namecheap <code>setHosts</code> replaces <b>all</b> host records for <b>${preview.domain}</b>. A backup of the current records is saved before applying. This preview expires in 5 minutes.`;
   const errorBox = el('div', { class: 'callout err hidden', role: 'alert' });
+  // Writing to Namecheap needs a fresh 2FA code (step-up), sent as body.totp.
+  const code = apply ? totpField() : null;
 
   return new Promise((resolve) => {
     const m = openModal({
       title: title || `DNS changes — ${preview.domain}`,
       wide: true,
-      body: [note, renderDiff(preview), errorBox],
+      body: [note, renderDiff(preview), ...(code ? [code.node] : []), errorBox],
       actions: [
         { label: 'Cancel', value: false },
         {
@@ -59,14 +61,21 @@ export async function showDiffModal(preview, { title, confirmLabel = 'Apply to N
           variant: danger ? 'danger' : 'primary',
           onClick: async ({ close, button }) => {
             if (!apply) { close(true); return; }
+            if (!code.value()) {
+              errorBox.textContent = 'Enter your 2FA code to confirm.';
+              errorBox.classList.remove('hidden');
+              code.focus();
+              return;
+            }
             const restore = busy(button, 'Applying…');
             errorBox.classList.add('hidden');
             try {
-              const res = await post('/api/dns/apply', { previewId: preview.previewId });
+              const res = await post('/api/dns/apply', { previewId: preview.previewId, totp: code.value() });
               toast(`Namecheap updated for ${preview.domain}${res && res.backupFile ? ` (backup: ${res.backupFile})` : ''}`, { type: 'ok' });
               close(true);
             } catch (err) {
               restore();
+              if (isStepUpError(err)) { code.clear(); code.focus(); }
               errorBox.textContent = `Namecheap update failed: ${errorMessage(err)}`;
               errorBox.classList.remove('hidden');
             }
@@ -74,6 +83,7 @@ export async function showDiffModal(preview, { title, confirmLabel = 'Apply to N
         },
       ],
     });
+    if (code) code.focus();
     m.result.then((v) => resolve(!!v));
   });
 }

@@ -22,11 +22,11 @@ functions/   Business logic, one concern per file:
 routes/      Express routers, one per area: setup, auth, jobs, dns, settings, events, meta, ws
 screens/     HTML pages: setup.html, login.html, dashboard.html, activity.html
 public/      Browser code and styles: css/ (themes, app), js/ (ES modules, no build step)
-assets/      Logo, favicon, screenshots
+assets/      Logo, favicon
 scripts/     reset-admin.js (wipe the admin and issue a new deploy token)
 test/        node:test unit tests
 deploy/      Reverse proxy examples (nginx, Caddy). The Dockerfile and compose file are in the repo root.
-docs/        API.md (contract), DEVELOPER.md, USER_GUIDE.md, GUIDELINE.md
+docs/        API.md (contract), DEVELOPER.md, USER_GUIDE.md, GUIDELINE.md, screenshots/
 ```
 
 Rules of thumb:

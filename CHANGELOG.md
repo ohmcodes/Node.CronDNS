@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Metrics:** each panel's graph now follows the tile or meter you click (CPU, memory, swap, load, network, each disk, container PIDs). CPU is shown by default.
+- **Pagination:** the jobs table and the Activity log have a pager with first/previous/numbered/next/last buttons and a rows-per-page choice that is remembered in the browser.
+- **Step-up 2FA:** deleting a job (with or without removing it from Namecheap), applying a Namecheap DNS change and restoring a backup each ask for a fresh 2FA code.
+- **Encryption key check:** the server refuses to start, with a clear message, when `ENCRYPTION_KEY` does not match the one the database was encrypted with.
+- **Log retention:** `LOG_RETENTION` takes days, weeks, months or years (`30d`, `12w`, `6m`, `1y`, `0` = forever), and `LOG_MAX_EVENTS` caps the number of events kept. Pruning now runs hourly.
+
+### Changed
+- `LOG_RETENTION_DAYS` is replaced by `LOG_RETENTION`; the old name still works when the new one is unset.
+
 ## [1.0.0] - 2026-11-27
 
 Initial release.

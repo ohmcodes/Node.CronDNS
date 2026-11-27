@@ -6,7 +6,7 @@ import { createJobsTable } from './jobs-table.js';
 import { createMetricsPanel } from './metrics.js';
 import { openJobForm } from './job-form.js';
 import { openSettings } from './settings.js';
-import { confirmModal, openModal } from './modal.js';
+import { openModal, totpField, isStepUpError } from './modal.js';
 import { requestPreview, renderDiff } from './dns-diff.js';
 import { el, html, busy, fqdn, timeAgo } from './util.js';
 import { toast } from './toast.js';
@@ -14,6 +14,7 @@ import { toast } from './toast.js';
 const liveIp = () => (ipStore.get() && ipStore.get().ip) || null;
 
 const table = createJobsTable(document.getElementById('jobs'), {
+  pagerRoot: document.getElementById('jobs-pager'),
   getLiveIp: liveIp,
   onEdit: (job) => openJobForm({ job, meta: metaStore.get(), liveIp: liveIp() }).then((saved) => saved && table.upsert(saved)),
   onDelete: deleteFlow,
@@ -45,27 +46,60 @@ onSettings(() => openSettings());
 ws.on('jobs', (list) => table.setJobs(list));
 ws.on('metrics', (m) => metrics.update(m));
 
+// Delete always needs a fresh 2FA code (step-up). Without the Namecheap option the
+// code is asked right here; with it, the code is asked on the DNS diff screen, which
+// is the final confirmation.
 async function deleteFlow(job) {
   const name = fqdn(job.subdomain, job.domain);
-  const answer = await confirmModal({
-    title: 'Delete entry',
-    message: `Delete the scheduled job for ${name}? This stops future Dynamic DNS updates.`,
-    confirmLabel: 'Continue',
-    danger: true,
-    checkbox: { label: `Also delete ${name} from Namecheap`, checked: false },
-  });
-  if (!answer) return;
+  const cb = el('input', { type: 'checkbox' });
+  const code = totpField();
+  const errorBox = el('div', { class: 'callout err hidden', role: 'alert' });
+  const body = [
+    el('p', { class: 'dim', text: `Delete the scheduled job for ${name}? This stops future Dynamic DNS updates.` }),
+    el('label', { class: 'check' }, cb, el('span', { text: `Also delete ${name} from Namecheap` })),
+    code.node,
+    errorBox,
+  ];
 
-  if (!answer.checked) {
-    try {
-      await del(`/api/jobs/${job.id}`);
-      table.remove(job.id);
-      toast(`Deleted ${name}`, { type: 'ok' });
-    } catch (err) {
-      toast(`Delete failed: ${errorMessage(err)}`, { type: 'error' });
-    }
-    return;
-  }
+  const next = await new Promise((resolve) => {
+    const m = openModal({
+      title: 'Delete entry',
+      body,
+      actions: [
+        { label: 'Cancel', value: false },
+        {
+          label: 'Delete',
+          variant: 'danger',
+          onClick: async ({ close, button }) => {
+            if (cb.checked) { close('namecheap'); return; }
+            if (!code.value()) { showError(errorBox, 'Enter your 2FA code to confirm.'); code.focus(); return; }
+            const restore = busy(button, 'Deleting…');
+            errorBox.classList.add('hidden');
+            try {
+              await del(`/api/jobs/${job.id}`, { totp: code.value() });
+              table.remove(job.id);
+              toast(`Deleted ${name}`, { type: 'ok' });
+              close('done');
+            } catch (err) {
+              restore();
+              if (isStepUpError(err)) { code.clear(); code.focus(); }
+              showError(errorBox, `Delete failed: ${errorMessage(err)}`);
+            }
+          },
+        },
+      ],
+    });
+    // The code field moves to the next screen when Namecheap removal is ticked.
+    const delBtn = m.foot.querySelector('.btn-danger');
+    cb.addEventListener('change', () => {
+      code.node.classList.toggle('hidden', cb.checked);
+      errorBox.classList.add('hidden');
+      delBtn.textContent = cb.checked ? 'Continue' : 'Delete';
+    });
+    code.focus();
+    m.result.then(resolve);
+  });
+  if (next !== 'namecheap') return;
 
   let preview;
   try {
@@ -80,38 +114,46 @@ async function deleteFlow(job) {
   if (!(preview.removed || []).length) {
     note.append(el('p', { text: `No records named "${job.subdomain}" were found at Namecheap; only the job will be removed.` }));
   }
-  const errorBox = el('div', { class: 'callout err hidden', role: 'alert' });
+  const dnsCode = totpField();
+  const dnsError = el('div', { class: 'callout err hidden', role: 'alert' });
 
   openModal({
     title: `Delete ${name} + DNS records`,
     wide: true,
-    body: [note, renderDiff(preview), errorBox],
+    body: [note, renderDiff(preview), dnsCode.node, dnsError],
     actions: [
       { label: 'Cancel', value: false },
       {
         label: 'Delete job & apply DNS',
         variant: 'danger',
         onClick: async ({ close, button }) => {
+          if (!dnsCode.value()) { showError(dnsError, 'Enter your 2FA code to confirm.'); dnsCode.focus(); return; }
           const restore = busy(button, 'Deleting…');
-          errorBox.classList.add('hidden');
+          dnsError.classList.add('hidden');
           try {
-            const r = await del(`/api/jobs/${job.id}`, { previewId: preview.previewId });
+            const r = await del(`/api/jobs/${job.id}`, { previewId: preview.previewId, totp: dnsCode.value() });
             table.remove(job.id);
             toast(`Deleted ${name} and updated Namecheap${r && r.backupFile ? ` (backup: ${r.backupFile})` : ''}`, { type: 'ok' });
             close(true);
           } catch (err) {
             restore();
+            if (isStepUpError(err)) { dnsCode.clear(); dnsCode.focus(); }
             const msg = err.status === 502
               ? `Namecheap rejected the change — the job was KEPT. ${errorMessage(err)}`
               : `Delete failed: ${errorMessage(err)}`;
-            errorBox.textContent = msg;
-            errorBox.classList.remove('hidden');
-            toast(msg, { type: 'error' });
+            showError(dnsError, msg);
+            if (err.status === 502) toast(msg, { type: 'error' });
           }
         },
       },
     ],
   });
+  dnsCode.focus();
+}
+
+function showError(box, msg) {
+  box.textContent = msg;
+  box.classList.remove('hidden');
 }
 
 (async function main() {

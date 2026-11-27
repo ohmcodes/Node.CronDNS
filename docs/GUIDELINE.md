@@ -102,6 +102,8 @@ Each section follows the same pattern: **Decision**, **Why**, **Guardrails** (wh
 - Secrets are write-only from the browser's view: the API returns `hasApiKey` / `hasPassword`, never the value. An empty field on update means "keep the stored one".
 - Never log secrets or put them in events. Mask DDNS passwords as `********` in command previews.
 - Changing `ENCRYPTION_KEY` makes old secrets unreadable. If key rotation is ever added, it must re-encrypt every secret in one transaction.
+- `libs/keyCheck.js` stores an encrypted canary on first boot and refuses to start when it no longer decrypts. Without it a changed key fails silently: every 2FA code is "invalid" and the admin is locked out with no clue why. `reset-admin` deletes the canary so a new key can be adopted.
+- **Step-up 2FA** (`functions/stepUp.js`): deleting a job and every Namecheap write (apply, restore) need a fresh code in the request body. A stolen or unattended session can browse but cannot destroy anything. Codes are single-use, and failures count toward the login lockout so the prompt cannot be brute-forced.
 
 ## 7. No CDN: CSP `'self'`
 
@@ -155,7 +157,7 @@ Each section follows the same pattern: **Decision**, **Why**, **Guardrails** (wh
 - **Time zones.** Cron runs in `TZ`. Store and send timestamps in UTC ISO 8601; convert only in the browser.
 - **Read-only root filesystem.** Only `/data` and `/tmp` are writable in the container. Anything that writes elsewhere (npm cache, temp files) must use `/tmp`. The Dockerfile sets `NPM_CONFIG_CACHE=/tmp/.npm` for this reason.
 - **uid 1000.** The bind-mounted `./data` must be writable by uid 1000 on Linux hosts. Do not "fix" permission errors by running as root.
-- **Event growth.** The events table is pruned by `LOG_RETENTION_DAYS`. Any new high-frequency event must respect that, and metrics are never stored as events.
+- **Event growth.** The events table is pruned hourly by `LOG_RETENTION` (age) and `LOG_MAX_EVENTS` (count), see `libs/retention.js`. Any new high-frequency event must respect that, and metrics are never stored as events.
 - **API contract.** `docs/API.md` is the contract between backend and frontend. Change both sides and the doc in the same commit.
 - **Thin server.** `server/index.js` stays a bootstrap. New logic goes in `functions/` or `libs/`.
 - **Docs are part of done.** Update CHANGELOG.md, FEATURES.md and the relevant guide with each user-visible change.

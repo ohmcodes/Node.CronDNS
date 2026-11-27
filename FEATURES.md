@@ -14,6 +14,8 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Idle session timeout (`SESSION_IDLE_MINUTES`) | Done |
 | httpOnly, SameSite=strict session cookie; `COOKIE_SECURE` for HTTPS | Done |
 | CSRF token on every mutating request | Done |
+| Step-up 2FA: fresh code required to delete a job or change Namecheap records | Done |
+| Startup refuses to run with the wrong `ENCRYPTION_KEY` | Done |
 | `reset-admin` script to recover access | Done |
 | Multiple users / roles | Idea |
 
@@ -63,7 +65,8 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Health dot per subdomain (green / amber / red) | Done |
 | Container metrics from cgroup v2 | Done |
 | Host metrics from read-only `/host/proc` and `/host/sys` | Done |
-| Live CPU and memory charts, disk and memory meters | Done |
+| Live graph per column: CPU by default, click any tile or meter to graph it | Done |
+| Disk, memory and swap meters | Done |
 | Notifications (email / webhook) on failure or IP change | Planned |
 
 ## Activity log
@@ -75,7 +78,7 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Live tail over WebSocket | Done |
 | CSV and JSON export | Done |
 | Per-job filtered view from the jobs table | Done |
-| Retention by `LOG_RETENTION_DAYS` | Done |
+| Retention by age (`LOG_RETENTION`: days/weeks/months/years) and count (`LOG_MAX_EVENTS`) | Done |
 
 ## Interface
 
@@ -84,6 +87,7 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Dark and light themes | Done |
 | Accent presets (cyan, magenta, lime, amber, violet) and custom colour | Done |
 | Responsive layout down to phone width | Done |
+| Pagination with rows-per-page for jobs and the Activity log | Done |
 | No CDN; `'self'`-only CSP | Done |
 
 ## Deployment
