@@ -48,7 +48,7 @@ docker compose logs crondns     # copy the one-time DEPLOY TOKEN
 
 Then:
 
-1. Open `http://<host>:8080/setup`.
+1. Open `http://<host>:3015/setup`.
 2. Paste the deploy token.
 3. Create your admin username and password (12+ characters).
 4. Scan the QR code with an authenticator app and confirm a 6-digit code.
@@ -64,7 +64,8 @@ All settings live in `.env`. See [.env.example](.env.example) for comments on ea
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8080` | Host port published by Compose |
+| `HOST_PORT` | `3015` | Port published on the Docker host (the one you browse to) |
+| `PORT` | `3015` | Port the app listens on; fixed to 3015 inside Docker, only change it for `npm start` |
 | `NODE_ENV` | `production` | `development` enables the fake-IP debug endpoint |
 | `DATA_DIR` | `/data` | SQLite DB, `secrets.json` and `backups/` |
 | `TZ` | `UTC` | Time zone for cron schedules |
@@ -111,7 +112,7 @@ Generate a key: `openssl rand -hex 32` or `node -e "console.log(require('crypto'
 
 ```bash
 npm install
-npm run dev      # http://localhost:8080, data in ./data
+npm run dev      # http://localhost:3015, data in ./data
 npm test
 ```
 

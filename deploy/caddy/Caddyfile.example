@@ -7,7 +7,7 @@ crondns.example.com {
 
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
-	# 127.0.0.1:8080 if Caddy runs on the host,
-	# crondns:8080 if Caddy runs in the same compose network.
-	reverse_proxy 127.0.0.1:8080
+	# 127.0.0.1:3015 if Caddy runs on the host,
+	# crondns:3015 if Caddy runs in the same compose network.
+	reverse_proxy 127.0.0.1:3015
 }

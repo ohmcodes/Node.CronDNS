@@ -39,7 +39,7 @@ cd Node.CronDNS
 Copy-Item .env.example .env
 ```
 
-Open `.env` in an editor. The defaults work. The settings you are most likely to change are `PORT`, `TZ`, and (behind HTTPS) `COOKIE_SECURE` and `TRUST_PROXY`.
+Open `.env` in an editor. The defaults work. The settings you are most likely to change are `HOST_PORT` (the port you open in the browser), `TZ`, and (behind HTTPS) `COOKIE_SECURE` and `TRUST_PROXY`.
 
 **Step 2: Create the data folder.**
 
@@ -71,7 +71,7 @@ Look for the **DEPLOY TOKEN** banner. The token is only needed once. If you set 
 
 **Step 5: Run the setup wizard.**
 
-Open `http://<host>:8080/setup` (replace `<host>` with the server's IP or name, and `8080` with your `PORT`).
+Open `http://<host>:3015/setup` (replace `<host>` with the server's IP or name, and `3015` with your `HOST_PORT`).
 
 1. Enter the deploy token.
 2. Choose a username and a password of at least 12 characters.
@@ -304,4 +304,5 @@ If you let CronDNS generate its keys, `data/secrets.json` is part of that backup
 | Host metrics are empty | Check the `/proc` and `/sys` mounts in `docker-compose.yaml` |
 | Container exits with "ENCRYPTION_KEY does not match" | `ENCRYPTION_KEY` changed since setup (a new `.env`, or `secrets.json` lost). Put the original key back. If it is gone, run `docker compose run --rm crondns npm run reset-admin`, start again, then re-enter each job's DDNS password and the Namecheap API key. |
 | Delete or Apply says "Invalid or already-used 2FA code" | Each code works once. Wait for the next code from your authenticator app. |
+| `Bind for 0.0.0.0:NNNN failed: port is already allocated` | Another program or container already uses that host port. Pick a free one with `HOST_PORT` in `.env`. If the port in the error is not the one in your `.env`, your shell or deploy tool exports that variable and it wins over `.env`: check with `echo $HOST_PORT` (PowerShell: `$env:HOST_PORT`). |
 | Deploy token not in logs | An admin already exists. Use the reset steps in section 2. |

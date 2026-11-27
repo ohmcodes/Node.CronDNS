@@ -77,7 +77,7 @@ function resolveSecrets() {
 const secrets = resolveSecrets();
 
 export const config = Object.freeze({
-  port: int(env.PORT, 8080, 1, 65535),
+  port: int(env.PORT, 3015, 1, 65535),
   nodeEnv: env.NODE_ENV || 'production',
   isDev: (env.NODE_ENV || '') === 'development',
   dataDir,

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Log retention:** `LOG_RETENTION` takes days, weeks, months or years (`30d`, `12w`, `6m`, `1y`, `0` = forever), and `LOG_MAX_EVENTS` caps the number of events kept. Pruning now runs hourly.
 
 ### Changed
+- **Port 3015:** CronDNS now uses port 3015 by default, both inside the container and on the host. The published port has its own setting, `HOST_PORT` in `.env`, so a `PORT` exported by a shell or deploy tool can no longer override it.
 - `LOG_RETENTION_DAYS` is replaced by `LOG_RETENTION`; the old name still works when the new one is unset.
 
 ## [1.0.0] - 2026-11-27

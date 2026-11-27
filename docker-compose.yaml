@@ -6,15 +6,18 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      # Forced inside the container regardless of .env
-      # PORT in .env only changes the HOST port; the app always listens on 8080 inside.
+      # Forced inside the container regardless of .env: the app always listens on 3015
+      # inside. Change the port you browse to with HOST_PORT, not PORT.
       PORT: "3015"
       DATA_DIR: /data
       HOST_PROC: /host/proc
       HOST_SYS: /host/sys
     ports:
+      # HOST_PORT (set in .env) is the port on the Docker host; 3015 is fixed inside the
+      # container. It has its own name because deploy tools and shells often export PORT
+      # themselves, and Compose prefers shell variables over .env.
       # Listens on all interfaces. Protect it with a firewall and/or a TLS reverse proxy (see deploy/).
-      - "${PORT:-3015}:3015"
+      - "${HOST_PORT:-3015}:3015"
     volumes:
       # Persistent data. On Linux: mkdir data && sudo chown 1000:1000 data
       - ./data:/data

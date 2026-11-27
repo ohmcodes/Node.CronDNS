@@ -59,7 +59,7 @@ For local runs, edit `.env`:
 
 `npm run dev` uses `node --watch`, so the server restarts when you save a server-side file. Browser files in `public/` and `screens/` are served as-is: just reload the page.
 
-The deploy token is printed to the console on first start. Open `http://localhost:8080/setup`.
+The deploy token is printed to the console on first start. Open `http://localhost:3015/setup`.
 
 ### Faking an IP change
 
@@ -103,14 +103,14 @@ Conventions: one `*.test.js` per module under test, no network calls (mock `fetc
 docker compose up -d --build
 docker compose ps                 # should become "healthy"
 docker compose logs crondns       # deploy token banner
-curl -s http://localhost:8080/healthz      # {"ok":true}
+curl -s http://localhost:3015/healthz      # {"ok":true}
 ```
 
 ```powershell
 docker compose up -d --build
 docker compose ps
 docker compose logs crondns
-Invoke-RestMethod http://localhost:8080/healthz
+Invoke-RestMethod http://localhost:3015/healthz
 ```
 
 ## Architecture

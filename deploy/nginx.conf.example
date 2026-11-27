@@ -1,7 +1,7 @@
 # nginx reverse proxy for CronDNS with TLS + WebSocket (/ws)
 # 1. Replace crondns.example.com and certificate paths.
 # 2. In .env set: COOKIE_SECURE=true and TRUST_PROXY=true, then `docker compose up -d`.
-# 3. Firewall the CronDNS port (8080) so only nginx can reach it.
+# 3. Firewall the CronDNS port (3015) so only nginx can reach it.
 
 map $http_upgrade $connection_upgrade {
     default upgrade;
@@ -9,7 +9,7 @@ map $http_upgrade $connection_upgrade {
 }
 
 upstream crondns {
-    server 127.0.0.1:8080;   # or crondns:8080 if nginx runs in the same compose network
+    server 127.0.0.1:3015;   # or crondns:3015 if nginx runs in the same compose network
     keepalive 16;
 }
 
