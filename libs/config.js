@@ -1,0 +1,104 @@
+// Central configuration. Reads environment variables (optionally from a .env
+// file via dotenv) once, normalises types and fills in defaults.
+//
+// SESSION_SECRET and ENCRYPTION_KEY are required for a stable install. When
+// they are missing we generate them and persist them to DATA_DIR/secrets.json
+// so that sessions and encrypted secrets survive restarts. That file must be
+// protected like a password (it is chmod 600 where the OS supports it).
+import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const env = process.env;
+
+function bool(v, def = false) {
+  if (v === undefined || v === '') return def;
+  return /^(1|true|yes|on)$/i.test(String(v).trim());
+}
+
+function int(v, def, min = -Infinity, max = Infinity) {
+  const n = Number.parseInt(v, 10);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+
+// Express "trust proxy" accepts booleans, hop counts or address lists. A bare
+// "true" is mapped to 1 hop: trusting every hop lets clients spoof X-Forwarded-For
+// and bypass the rate limiter.
+function trustProxy(v) {
+  if (v === undefined || v === '' || /^(0|false|no|off)$/i.test(v)) return false;
+  if (/^(true|yes|on)$/i.test(v)) return 1;
+  if (/^\d+$/.test(v)) return Number(v);
+  return v; // e.g. "loopback", "10.0.0.0/8"
+}
+
+const dataDir = path.resolve(env.DATA_DIR || './data');
+fs.mkdirSync(dataDir, { recursive: true });
+
+// Load or create persisted secrets for the ones not supplied via env.
+function resolveSecrets() {
+  const file = path.join(dataDir, 'secrets.json');
+  let stored = {};
+  try {
+    stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    stored = {};
+  }
+  let sessionSecret = env.SESSION_SECRET || stored.sessionSecret;
+  let encryptionKey = env.ENCRYPTION_KEY || stored.encryptionKey;
+  const generated = [];
+  if (!sessionSecret) {
+    sessionSecret = crypto.randomBytes(48).toString('hex');
+    generated.push('SESSION_SECRET');
+  }
+  if (!encryptionKey) {
+    encryptionKey = crypto.randomBytes(32).toString('hex');
+    generated.push('ENCRYPTION_KEY');
+  }
+  if (!/^[0-9a-fA-F]{64}$/.test(encryptionKey)) {
+    throw new Error('ENCRYPTION_KEY must be exactly 64 hex characters (32 bytes).');
+  }
+  if (generated.length) {
+    const next = { ...stored };
+    if (!env.SESSION_SECRET) next.sessionSecret = sessionSecret;
+    if (!env.ENCRYPTION_KEY) next.encryptionKey = encryptionKey;
+    fs.writeFileSync(file, JSON.stringify(next, null, 2), { mode: 0o600 });
+    try {
+      fs.chmodSync(file, 0o600);
+    } catch {
+      /* not supported on every filesystem (e.g. Windows) */
+    }
+  }
+  return { sessionSecret, encryptionKey: encryptionKey.toLowerCase(), generated, secretsFile: file };
+}
+
+const secrets = resolveSecrets();
+
+export const config = Object.freeze({
+  port: int(env.PORT, 8080, 1, 65535),
+  nodeEnv: env.NODE_ENV || 'production',
+  isDev: (env.NODE_ENV || '') === 'development',
+  dataDir,
+  sessionSecret: secrets.sessionSecret,
+  encryptionKey: secrets.encryptionKey,
+  generatedSecrets: secrets.generated,
+  secretsFile: secrets.secretsFile,
+  cookieSecure: bool(env.COOKIE_SECURE, false),
+  trustProxy: trustProxy(env.TRUST_PROXY),
+  setupToken: env.SETUP_TOKEN || '',
+  ipPollSeconds: int(env.IP_POLL_SECONDS, 60, 10),
+  healthCheckSeconds: int(env.HEALTH_CHECK_SECONDS, 60, 10),
+  metricsIntervalMs: int(env.METRICS_INTERVAL_MS, 2000, 500),
+  allowShell: bool(env.ALLOW_SHELL_COMMANDS, false),
+  shellTimeoutMs: int(env.SHELL_TIMEOUT_MS, 30000, 1000),
+  namecheapSandbox: bool(env.NAMECHEAP_SANDBOX, false),
+  namecheapDdnsUrl: env.NAMECHEAP_DDNS_URL || 'https://dynamicdns.park-your-domain.com/update',
+  logRetentionDays: int(env.LOG_RETENTION_DAYS, 30, 1),
+  sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 30, 1),
+  logLevel: (env.LOG_LEVEL || 'info').toLowerCase(),
+  hostProc: env.HOST_PROC || '/host/proc',
+  hostSys: env.HOST_SYS || '/host/sys',
+});
+
+export default config;

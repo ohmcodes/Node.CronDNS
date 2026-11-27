@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <script src="/public/js/theme-early.js"></script>
+  <link rel="stylesheet" href="/public/css/themes.css">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <title>CronDNS · Dashboard</title>
+</head>
+<body>
+  <a class="sr-only" href="#main">Skip to content</a>
+  <header id="app-header"></header>
+
+  <main id="main" class="container">
+    <section class="panel" aria-labelledby="jobs-title">
+      <div class="panel-head">
+        <div class="head-left">
+          <h2 class="section-title" id="jobs-title">Dynamic DNS jobs</h2>
+          <div class="live-ip-box" aria-live="polite">
+            <span class="pulse" aria-hidden="true"></span>
+            <span class="label">Live IP</span>
+            <span class="value" id="table-ip">…</span>
+            <span class="hint" id="table-ip-meta"></span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-primary" id="add-entry">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          Add entry
+        </button>
+      </div>
+      <div class="panel-body" id="jobs"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="metrics-title">
+      <div class="panel-head">
+        <h2 class="section-title" id="metrics-title">System metrics</h2>
+        <span class="hint">live · every 2s</span>
+      </div>
+      <div class="panel-body" id="metrics"></div>
+    </section>
+  </main>
+
+  <footer id="app-footer"></footer>
+
+  <script src="/vendor/chart.umd.js"></script>
+  <script type="module" src="/public/js/dashboard.js"></script>
+</body>
+</html>

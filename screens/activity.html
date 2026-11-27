@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <script src="/public/js/theme-early.js"></script>
+  <link rel="stylesheet" href="/public/css/themes.css">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <title>CronDNS · Activity</title>
+</head>
+<body>
+  <a class="sr-only" href="#main">Skip to content</a>
+  <header id="app-header"></header>
+
+  <main id="main" class="container">
+    <section class="panel" aria-labelledby="filters-title">
+      <div class="panel-head">
+        <h2 class="section-title" id="filters-title">Activity log</h2>
+        <div class="toolbar">
+          <label class="switch" title="Prepend new matching events as they happen">
+            <input type="checkbox" id="live">
+            <span class="track" aria-hidden="true"></span>
+            <span>Live tail</span>
+          </label>
+          <a class="btn btn-sm" id="export-csv" href="/api/events/export?format=csv" download>Export CSV</a>
+          <a class="btn btn-sm" id="export-json" href="/api/events/export?format=json" download>Export JSON</a>
+        </div>
+      </div>
+      <form class="panel-body filters" id="filters" role="search" aria-label="Filter events">
+        <div class="field">
+          <label class="label" for="f-type">Type</label>
+          <select id="f-type" name="type"><option value="">All types</option></select>
+        </div>
+        <div class="field">
+          <label class="label" for="f-level">Level</label>
+          <select id="f-level" name="level"><option value="">All levels</option></select>
+        </div>
+        <div class="field">
+          <label class="label" for="f-job">Job</label>
+          <select id="f-job" name="jobId"><option value="">All jobs</option></select>
+        </div>
+        <div class="field">
+          <label class="label" for="f-q">Search</label>
+          <input type="search" id="f-q" name="q" placeholder="message, data…" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="label" for="f-from">From</label>
+          <input type="datetime-local" id="f-from" name="from">
+        </div>
+        <div class="field">
+          <label class="label" for="f-to">To</label>
+          <input type="datetime-local" id="f-to" name="to">
+        </div>
+        <div class="filter-actions">
+          <button type="submit" class="btn btn-primary">Apply</button>
+          <button type="button" class="btn" id="reset">Reset</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="events-title">
+      <div class="panel-head">
+        <h2 class="section-title" id="events-title">Events</h2>
+        <span class="hint" id="total" aria-live="polite"></span>
+      </div>
+      <div class="panel-body">
+        <div class="table-wrap">
+          <table class="data cards" id="events">
+            <caption class="sr-only">Events, newest first</caption>
+            <thead><tr>
+              <th scope="col">Time</th>
+              <th scope="col">Level</th>
+              <th scope="col">Type</th>
+              <th scope="col">Job</th>
+              <th scope="col">Message</th>
+              <th scope="col">Data</th>
+            </tr></thead>
+            <tbody><tr><td colspan="6" class="empty-state">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <nav class="pager" aria-label="Pagination">
+        <span class="hint" id="page-info"></span>
+        <button type="button" class="btn btn-sm" id="prev">‹ Newer</button>
+        <button type="button" class="btn btn-sm" id="next">Older ›</button>
+      </nav>
+    </section>
+  </main>
+
+  <footer id="app-footer"></footer>
+
+  <script type="module" src="/public/js/activity.js"></script>
+</body>
+</html>

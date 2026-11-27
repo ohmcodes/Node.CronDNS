@@ -1,0 +1,289 @@
+# CronDNS User Guide
+
+This guide covers installing CronDNS, preparing your Namecheap account, and using the dashboard day to day.
+
+## Contents
+
+1. [Install and first run](#1-install-and-first-run)
+2. [Logging in](#2-logging-in)
+3. [Namecheap prerequisites](#3-namecheap-prerequisites)
+4. [The dashboard](#4-the-dashboard)
+5. [Adding and editing jobs](#5-adding-and-editing-jobs)
+6. [Creating and deleting subdomains](#6-creating-and-deleting-subdomains)
+7. [Backups and restore](#7-backups-and-restore)
+8. [Activity screen](#8-activity-screen)
+9. [Metrics](#9-metrics)
+10. [Themes](#10-themes)
+11. [Maintenance](#11-maintenance)
+12. [Troubleshooting](#12-troubleshooting)
+
+---
+
+## 1. Install and first run
+
+You need Docker with Compose v2.
+
+**Step 1: Get the code and create `.env`.**
+
+```bash
+# bash
+git clone https://github.com/ohmcodes/Node.CronDNS.git
+cd Node.CronDNS
+cp .env.example .env
+```
+
+```powershell
+# PowerShell
+git clone https://github.com/ohmcodes/Node.CronDNS.git
+cd Node.CronDNS
+Copy-Item .env.example .env
+```
+
+Open `.env` in an editor. The defaults work. The settings you are most likely to change are `PORT`, `TZ`, and (behind HTTPS) `COOKIE_SECURE` and `TRUST_PROXY`.
+
+**Step 2: Create the data folder.**
+
+The container runs as user id 1000 and must be able to write to `./data`. Do this **before** the first `docker compose up`: if Docker creates the folder itself it is owned by root on Linux, and the container crash-loops with `EACCES`.
+
+```bash
+# Linux
+mkdir -p data && sudo chown 1000:1000 data
+```
+
+```powershell
+# Windows (Docker Desktop handles permissions)
+New-Item -ItemType Directory -Force data | Out-Null
+```
+
+**Step 3: Start it.**
+
+```bash
+docker compose up -d --build
+```
+
+**Step 4: Get the deploy token.**
+
+```bash
+docker compose logs crondns
+```
+
+Look for the **DEPLOY TOKEN** banner. The token is only needed once. If you set `SETUP_TOKEN` in `.env`, that value is used instead.
+
+**Step 5: Run the setup wizard.**
+
+Open `http://<host>:8080/setup` (replace `<host>` with the server's IP or name, and `8080` with your `PORT`).
+
+1. Enter the deploy token.
+2. Choose a username and a password of at least 12 characters.
+3. Scan the QR code with an authenticator app (Google Authenticator, Authy, 1Password, Bitwarden, Aegis and so on). If you cannot scan, type the secret shown under the QR code.
+4. Enter the 6-digit code from the app to confirm.
+5. You now see **10 recovery codes**. Save them somewhere safe (a password manager). They are shown only once. Each one works once in place of a TOTP code.
+
+You are then logged in. `/setup` is closed for good, and the token no longer works.
+
+## 2. Logging in
+
+Every login has two steps:
+
+1. Username and password.
+2. The 6-digit code from your authenticator app, or a recovery code in the form `xxxx-xxxx`.
+
+Five wrong attempts lock the account for 15 minutes. You are logged out after `SESSION_IDLE_MINUTES` (default 30) without activity.
+
+**Lost your password or authenticator?** Reset the admin from the server:
+
+```bash
+docker compose exec crondns node scripts/reset-admin.js
+docker compose restart crondns
+docker compose logs crondns      # read the new DEPLOY TOKEN
+```
+
+(`docker compose exec crondns npm run reset-admin` does the same.) This removes the admin account only. Your jobs, settings and history are kept. Then run `/setup` again.
+
+## 3. Namecheap prerequisites
+
+### 3.1 Dynamic DNS (needed for every job)
+
+DDNS updates use a per-domain Dynamic DNS password, not your account password.
+
+1. Log in to Namecheap and go to **Domain List**, then **Manage** next to your domain.
+2. Open the **Advanced DNS** tab.
+3. Scroll to **Dynamic DNS** and switch it **on**.
+4. Copy the **Dynamic DNS Password**. This is what you enter as the job's DDNS password.
+5. The host you update must exist as an **A + Dynamic DNS record** (or a plain A record) for the update to take effect. CronDNS can create it for you (see section 6).
+
+### 3.2 API access (needed only to create or delete subdomains)
+
+1. In Namecheap go to **Profile**, then **Tools**, then **Namecheap API Access** (under Business & Dev Tools) and turn it **on**. Namecheap has account requirements for API access (for example a minimum balance or number of domains). Check their page if the switch is not available.
+2. Copy the **API Key**.
+3. Under **Whitelisted IPs**, add the **public IP of the server running CronDNS**. It is shown in the CronDNS header. If your IP changes, you must update this whitelist too, or API calls fail with an IP error.
+4. In CronDNS open **Settings** and enter:
+   - **API user**: your Namecheap username (usually the same as Username)
+   - **Username**: your Namecheap username
+   - **API key**: the key from step 2 (stored encrypted, never shown again)
+   - **Client IP**: the whitelisted IP (defaults to the live IP)
+   - **Sandbox**: tick this to test against `api.sandbox.namecheap.com`. The sandbox needs its own account at sandbox.namecheap.com.
+
+### 3.3 Why the API flow is careful
+
+Namecheap's `setHosts` call **replaces every DNS record on the domain** with the list you send. If a tool sent only the new record, your other records (MX, TXT, CNAME and so on) would be deleted. So CronDNS always:
+
+1. Calls `getHosts` to read every current record.
+2. Merges your change into that list.
+3. Shows you a **diff preview** (added, removed, unchanged) to confirm.
+4. Saves the old record set as a backup in `data/backups/`.
+5. Only then calls `setHosts`.
+
+A one-click restore is available for every backup.
+
+## 4. The dashboard
+
+The header shows the logo, your **live public IP**, the theme switcher, the Activity tab and logout. The IP is checked every `IP_POLL_SECONDS` (default 60) against several providers. **When it changes, every enabled job runs straight away**, without waiting for its schedule, and the change is logged.
+
+The jobs table has one row per subdomain:
+
+| Column | Meaning |
+|---|---|
+| Health dot | **Green**: the name resolves and HTTP(S) responds. **Amber**: it resolves but nothing answers on HTTP(S) (normal for a host that does not run a web server). **Red**: it does not resolve. Grey: not checked yet. Checked every `HEALTH_CHECK_SECONDS`. |
+| Domain / Subdomain / Description | What the job updates |
+| Command | A masked preview of the request (the password shows as `********`), or your raw command |
+| Schedule | The cron expression and a plain-English hint |
+| Enabled | Toggle the job on or off |
+| Next run | Live countdown |
+| Last result | Status, message, and whether DNS matches the live IP |
+| Actions | Run now, Edit, Delete, and a link to this job's activity |
+
+## 5. Adding and editing jobs
+
+Click **Add job** and fill in:
+
+- **Domain**: for example `example.com`
+- **Subdomain (host)**: for example `home`, or `@` for the bare domain
+- **Description**: optional note
+- **DDNS password**: from section 3.1. It is stored encrypted and never sent back to the browser. When editing, leave it blank to keep the stored one.
+- **Schedule**: a 5-field cron expression. Presets are offered, and the form shows the next three run times. Examples:
+  - `*/5 * * * *` every 5 minutes
+  - `0 * * * *` every hour
+  - `0 */6 * * *` every 6 hours
+- **Enabled**
+- **Also create this subdomain at Namecheap**: runs the API flow in section 6 (needs API access).
+
+### Modes
+
+**Structured (default, recommended).** CronDNS builds the request itself:
+
+```
+https://dynamicdns.park-your-domain.com/update?host=<subdomain>&domain=<domain>&password=<ddns password>&ip=<live ip>
+```
+
+It reads Namecheap's XML reply and marks the run as failed if `ErrCount` is not 0. No shell is involved, so nothing you type can be run as a command.
+
+**Raw shell (opt-in).** You type a command and CronDNS runs it with `/bin/sh` inside the container, with a timeout (`SHELL_TIMEOUT_MS`) and capped output. It only appears when the server has `ALLOW_SHELL_COMMANDS=true`. `{{IP}}` in your command is replaced with the current live IP.
+
+For example, a classic crontab line like this:
+
+```bash
+curl "https://dynamicdns.park-your-domain.com/update?host=subdomain&domain=domain&password=********&ip=`curl -s ifconfig.me/ip`"
+```
+
+works as a raw shell command (the container includes `curl`). The cleaner raw version uses the IP CronDNS already knows:
+
+```bash
+curl -s "https://dynamicdns.park-your-domain.com/update?host=subdomain&domain=domain&password=YOURPASS&ip={{IP}}"
+```
+
+The **structured equivalent** is just: Domain `domain`, Subdomain `subdomain`, DDNS password `YOURPASS`, Mode Structured. It does the same thing, keeps the password encrypted, and checks the reply properly.
+
+> **Risk:** with `ALLOW_SHELL_COMMANDS=true`, anyone who gets admin access can run any command in the container. Raw commands are also stored as typed, so a password inside one is not masked the way the structured password field is. Use structured mode unless you really need something custom.
+
+### Run now
+
+The run button runs the job immediately (trigger `manual`) and shows the result. Every run is logged on the Activity screen with its trigger: schedule, manual or IP change.
+
+## 6. Creating and deleting subdomains
+
+These need API access (section 3.2).
+
+**Create:** tick **Also create this subdomain at Namecheap** when adding a job. CronDNS reads the domain's records, adds an A record for the host pointing at the live IP, and shows the diff. Check that the only change is the added record, then confirm. A backup is saved and `setHosts` is called.
+
+**Delete:** click Delete on a job. The confirmation box removes the job, its schedule and its stored password. Tick **Also delete `sub.domain` from Namecheap** to remove the host's records too. You see a diff of what will be removed. If the Namecheap step fails, **the job is kept** and the error is shown, so the app and Namecheap never get out of step.
+
+## 7. Backups and restore
+
+Every `setHosts` (create, delete or restore) first saves the domain's previous records as JSON in `data/backups/`. In Settings, under **Backups**, pick a domain to list its backups and click **Restore** to put that record set back. The restore itself saves a backup first, so it can be undone too.
+
+## 8. Activity screen
+
+Open **Activity** in the header. It lists:
+
+- Job runs, with status, duration, output and trigger
+- IP changes
+- Logins, failed logins and logouts
+- Setup events
+- Job create, edit and delete
+- Namecheap DNS changes and restores, with the backup file
+- Errors
+
+Filter by type, level, job, text and date range. Results are paged, newest first. Turn on **Live tail** to see new events as they happen. **Export** downloads the current filtered view as CSV or JSON. Events older than `LOG_RETENTION_DAYS` (default 30) are deleted automatically.
+
+## 9. Metrics
+
+The metrics panel updates every 2 seconds:
+
+- **Container**: CPU, memory against its limit, network, process count, read from the container's cgroup.
+- **Host**: CPU, cores, load, memory, swap, disks, network, uptime, hostname and OS, read from the host's `/proc` and `/sys`, which `docker-compose.yaml` mounts read-only at `/host/proc` and `/host/sys`.
+
+When CronDNS runs outside Docker, a single **System** view is shown. On Docker Desktop (Windows/macOS) the "host" is Docker's Linux VM, not your PC.
+
+## 10. Themes
+
+Use the theme switcher in the header to choose dark or light mode, an accent (cyan, magenta, lime, amber, violet) or a custom colour. Your choice is saved in this browser.
+
+## 11. Maintenance
+
+```bash
+docker compose ps                      # status and health
+docker compose logs -f crondns         # follow logs
+docker compose pull && docker compose up -d --build   # update after git pull
+docker compose restart crondns
+docker compose down                    # stop (data stays in ./data)
+```
+
+**Back up** the `data/` folder (stop the container first for a clean copy):
+
+```bash
+# bash
+docker compose stop crondns
+tar czf crondns-backup-$(date +%F).tgz data
+docker compose start crondns
+```
+
+```powershell
+# PowerShell
+docker compose stop crondns
+Compress-Archive -Path data -DestinationPath "crondns-backup-$(Get-Date -Format yyyy-MM-dd).zip"
+docker compose start crondns
+```
+
+If you let CronDNS generate its keys, `data/secrets.json` is part of that backup. Without it, stored API keys and DDNS passwords cannot be decrypted.
+
+### Security notes
+
+- **Keys:** unless `ENCRYPTION_KEY` and `SESSION_SECRET` are set in the environment, CronDNS generates them into `/data/secrets.json`, in the same folder as the encrypted data. Anyone with a copy of `data/` can then decrypt the stored API key and DDNS passwords. Set both in `.env` (or use Docker secrets) and keep them out of your `data/` backups.
+- **Shell mode:** a raw shell command runs inside the container and can read `/data` and the host's `/proc` (mounted read-only at `/host/proc`). Keep `ALLOW_SHELL_COMMANDS=false` unless you really need it.
+- **Data folder:** create `./data` before the first `docker compose up` and, on Linux, `sudo chown 1000:1000 data`, or the container crash-loops.
+- **nginx on a non-443 port:** use `proxy_set_header Host $http_host;` (not `$host`, which drops the port) so WebSockets pass the same-origin check. The bundled `deploy/nginx.conf.example` does this.
+
+## 12. Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Container restarts, logs mention `EACCES` on `/data` | `sudo chown -R 1000:1000 data` |
+| Login seems to work but you land back on the login page | You are on plain `http://` with `COOKIE_SECURE=true`. Set it to `false`, or use HTTPS. |
+| Everyone gets rate-limited at once behind a proxy | Set `TRUST_PROXY=true` |
+| DDNS run fails with an auth error | Check the Dynamic DNS password (not your account password) and that Dynamic DNS is on for the domain |
+| API calls fail with an IP / whitelist error | Add the current public IP to Namecheap's API whitelist and update Client IP in Settings |
+| Raw shell option is missing | Set `ALLOW_SHELL_COMMANDS=true` and restart |
+| Health dot is amber | The name resolves but no web server answers. That is fine for non-web hosts. |
+| Host metrics are empty | Check the `/proc` and `/sys` mounts in `docker-compose.yaml` |
+| Deploy token not in logs | An admin already exists. Use the reset steps in section 2. |

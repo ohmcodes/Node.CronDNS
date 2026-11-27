@@ -1,0 +1,32 @@
+# VCS / editor
+.git
+.gitignore
+.github
+.vscode
+.idea
+*.swp
+
+# Dependencies are installed inside the image
+node_modules
+npm-debug.log*
+
+# Runtime data and secrets never go into the image
+data
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+secrets.json
+
+# Not needed at runtime
+test
+coverage
+.nyc_output
+docs
+deploy
+*.md
+!README.md
+Dockerfile
+docker-compose.yaml
+.dockerignore

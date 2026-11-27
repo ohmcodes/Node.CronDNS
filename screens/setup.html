@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <script src="/public/js/theme-early.js"></script>
+  <link rel="stylesheet" href="/public/css/themes.css">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <title>CronDNS · First-run setup</title>
+</head>
+<body>
+  <main class="auth-wrap">
+    <div class="panel auth-card">
+      <div class="auth-brand">
+        <img src="/assets/logo.svg" alt="" width="44" height="44">
+        <div>
+          <h1>Cron<b>DNS</b></h1>
+          <div class="eyebrow">First-run setup</div>
+        </div>
+      </div>
+
+      <ol class="steps" aria-label="Setup progress">
+        <li><span class="sr-only">Step 1: deploy token</span></li>
+        <li><span class="sr-only">Step 2: admin account</span></li>
+        <li><span class="sr-only">Step 3: two-factor authentication</span></li>
+        <li><span class="sr-only">Step 4: recovery codes</span></li>
+      </ol>
+
+      <!-- Step 1: deploy token -->
+      <form id="form-token" class="form-grid hidden" data-step="token" novalidate>
+        <h2 class="step-title" tabindex="-1">Verify this deployment</h2>
+        <p class="dim">A one-time deploy token was printed to the server log on first start. It proves you control this server.</p>
+        <div class="callout">
+          Docker: <code>docker compose logs crondns</code><br>
+          Bare metal: check the terminal or service log of the CronDNS process.
+        </div>
+        <div class="field">
+          <label class="label" for="token">Deploy token</label>
+          <input id="token" name="token" class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <p class="error-text" id="err-token" role="alert"></p>
+        <button type="submit" class="btn btn-primary">Verify token</button>
+      </form>
+
+      <!-- Step 2: account -->
+      <form id="form-account" class="form-grid hidden" data-step="account" novalidate>
+        <h2 class="step-title" tabindex="-1">Create the admin account</h2>
+        <div class="field">
+          <label class="label" for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label class="label" for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" aria-describedby="strength-text" required>
+          <div class="strength" id="strength" data-level="0">
+            <div class="bar"><div class="fill"></div></div>
+            <span class="hint" id="strength-text" aria-live="polite">At least 12 characters. A long passphrase is best.</span>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="password2">Confirm password</label>
+          <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="12" required>
+        </div>
+        <p class="error-text" id="err-account" role="alert"></p>
+        <button type="submit" class="btn btn-primary">Create account</button>
+      </form>
+
+      <!-- Step 3: TOTP -->
+      <form id="form-totp" class="form-grid hidden" data-step="totp" novalidate>
+        <h2 class="step-title" tabindex="-1">Set up two-factor authentication</h2>
+        <p class="dim">Scan the QR code with an authenticator app (Aegis, 1Password, Google Authenticator, …), or enter the secret manually.</p>
+        <div class="qr-box" id="qr-wrap"><img id="qr" alt="QR code for your authenticator app" width="200" height="200"></div>
+        <p class="callout warn hidden" id="qr-fallback">The QR image could not be shown. Enter the secret below manually, or <a id="otpauth" href="#">open the otpauth link</a> on this device.</p>
+        <div class="field">
+          <span class="label" id="secret-label">Secret</span>
+          <div class="secret-box" role="group" aria-labelledby="secret-label">
+            <code id="secret"></code>
+            <button type="button" class="icon-btn sm" id="copy-secret" aria-label="Copy secret" title="Copy">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="code">6-digit code</label>
+          <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" required>
+        </div>
+        <p class="error-text" id="err-totp" role="alert"></p>
+        <button type="submit" class="btn btn-primary">Verify &amp; finish</button>
+      </form>
+
+      <!-- Step 4: recovery codes -->
+      <section class="form-grid hidden" data-step="recovery" aria-labelledby="rc-title">
+        <h2 class="step-title" id="rc-title" tabindex="-1">Save your recovery codes</h2>
+        <p class="callout warn">These codes are shown <b>only once</b>. Each one lets you sign in once if you lose your authenticator. Store them somewhere safe.</p>
+        <ul class="recovery-codes" id="codes"></ul>
+        <div class="actions-row">
+          <button type="button" class="btn" id="copy-codes">Copy</button>
+          <button type="button" class="btn" id="download-codes">Download .txt</button>
+        </div>
+        <label class="check"><input type="checkbox" id="saved"> <span>I've saved them</span></label>
+        <button type="button" class="btn btn-primary" id="finish" disabled>Go to dashboard</button>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/public/js/setup.js"></script>
+</body>
+</html>

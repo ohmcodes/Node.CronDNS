@@ -1,0 +1,13 @@
+# Caddy reverse proxy for CronDNS.
+# Caddy gets and renews a Let's Encrypt certificate automatically and proxies WebSockets (/ws) with no extra config.
+# In .env set: COOKIE_SECURE=true and TRUST_PROXY=true.
+
+crondns.example.com {
+	encode gzip zstd
+
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+	# 127.0.0.1:8080 if Caddy runs on the host,
+	# crondns:8080 if Caddy runs in the same compose network.
+	reverse_proxy 127.0.0.1:8080
+}

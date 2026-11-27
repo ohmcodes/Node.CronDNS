@@ -1,0 +1,90 @@
+/* CronDNS design tokens.
+   Dark is the default (:root). Light overrides live under [data-theme="light"].
+   --accent / --accent-rgb / --accent-2 are rewritten at runtime by public/js/theme.js. */
+
+:root {
+  --accent: #00e5ff;
+  --accent-rgb: 0, 229, 255;
+  --accent-2: #b46bff;
+  --accent-2-rgb: 180, 107, 255;
+  /* Accent used for text/links: readable on the background in both modes. */
+  --accent-text: var(--accent);
+  --on-accent: #031016;
+
+  --bg: #04060d;
+  --bg-2: #0a1020;
+  --panel: rgba(13, 19, 36, 0.62);
+  --panel-solid: #0d1324;
+  --panel-strong: rgba(16, 24, 46, 0.86);
+  --panel-border: rgba(var(--accent-rgb), 0.18);
+  --input-bg: rgba(5, 9, 20, 0.7);
+  --input-border: rgba(148, 163, 184, 0.22);
+
+  --text: #e6edf7;
+  --text-dim: #9aabc6;
+  --text-faint: #6b7a96;
+  --line: rgba(148, 163, 184, 0.14);
+
+  --ok: #22e07a;
+  --ok-rgb: 34, 224, 122;
+  --warn: #ffb020;
+  --warn-rgb: 255, 176, 32;
+  --err: #ff4d5e;
+  --err-rgb: 255, 77, 94;
+  --unknown: #6b7a96;
+  --unknown-rgb: 107, 122, 150;
+
+  --glow: 0 0 10px rgba(var(--accent-rgb), 0.45), 0 0 28px rgba(var(--accent-rgb), 0.16);
+  --glow-soft: 0 0 18px rgba(var(--accent-rgb), 0.12);
+  --grid-color: rgba(var(--accent-rgb), 0.055);
+  --bg-glow: rgba(var(--accent-rgb), 0.16);
+  --bg-glow-2: rgba(var(--accent-2-rgb), 0.10);
+  --shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --radius: 14px;
+  --radius-sm: 8px;
+  --gutter: 24px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --accent-text: color-mix(in srgb, var(--accent) 52%, #000);
+  --on-accent: #04121a;
+
+  --bg: #eef2f8;
+  --bg-2: #e2e8f2;
+  --panel: rgba(255, 255, 255, 0.72);
+  --panel-solid: #ffffff;
+  --panel-strong: rgba(255, 255, 255, 0.94);
+  --panel-border: rgba(var(--accent-rgb), 0.35);
+  --input-bg: rgba(255, 255, 255, 0.9);
+  --input-border: rgba(30, 41, 59, 0.22);
+
+  --text: #0d1526;
+  --text-dim: #3e4d66;
+  --text-faint: #5d6b83;
+  --line: rgba(30, 41, 59, 0.12);
+
+  --ok: #0f9d55;
+  --ok-rgb: 15, 157, 85;
+  --warn: #b86e00;
+  --warn-rgb: 184, 110, 0;
+  --err: #d62839;
+  --err-rgb: 214, 40, 57;
+  --unknown: #64748b;
+  --unknown-rgb: 100, 116, 139;
+
+  --glow: 0 0 8px rgba(var(--accent-rgb), 0.35), 0 0 20px rgba(var(--accent-rgb), 0.12);
+  --glow-soft: 0 0 14px rgba(var(--accent-rgb), 0.10);
+  --grid-color: rgba(var(--accent-rgb), 0.10);
+  --bg-glow: rgba(var(--accent-rgb), 0.18);
+  --bg-glow-2: rgba(var(--accent-2-rgb), 0.10);
+  --shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+
+  color-scheme: light;
+}

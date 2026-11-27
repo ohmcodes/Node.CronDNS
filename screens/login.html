@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <script src="/public/js/theme-early.js"></script>
+  <link rel="stylesheet" href="/public/css/themes.css">
+  <link rel="stylesheet" href="/public/css/app.css">
+  <title>CronDNS · Sign in</title>
+</head>
+<body>
+  <main class="auth-wrap">
+    <div class="panel auth-card">
+      <div class="auth-brand">
+        <img src="/assets/logo.svg" alt="" width="44" height="44">
+        <div>
+          <h1>Cron<b>DNS</b></h1>
+          <div class="eyebrow">Dynamic DNS control</div>
+        </div>
+      </div>
+
+      <form id="form-cred" class="form-grid" novalidate>
+        <h2 class="step-title">Sign in</h2>
+        <div class="field">
+          <label class="label" for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        </div>
+        <div class="field">
+          <label class="label" for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="error-text" id="err-cred" role="alert"></p>
+        <button type="submit" class="btn btn-primary">Continue</button>
+      </form>
+
+      <form id="form-mfa" class="form-grid hidden" novalidate>
+        <h2 class="step-title">Two-factor verification</h2>
+        <div class="field">
+          <label class="label" for="code" id="code-label">Authenticator code</label>
+          <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-describedby="mfa-hint" required>
+          <p class="hint" id="mfa-hint">Enter the 6-digit code from your authenticator app.</p>
+        </div>
+        <p class="error-text" id="err-mfa" role="alert"></p>
+        <button type="submit" class="btn btn-primary">Verify</button>
+        <div class="actions-row">
+          <button type="button" class="linkish" id="back">‹ Back</button>
+          <button type="button" class="linkish" id="toggle-recovery">Use a recovery code</button>
+        </div>
+      </form>
+    </div>
+  </main>
+  <script type="module" src="/public/js/login.js"></script>
+</body>
+</html>

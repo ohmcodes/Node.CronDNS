@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-11-27
+
+Initial release.
+
+### Added
+
+- **Auth:** first-run deploy token (printed in container logs, or fixed via `SETUP_TOKEN`), admin setup wizard with mandatory TOTP 2FA enrolment and 10 single-use recovery codes, two-step login (password then TOTP or recovery code), rate limiting with 15-minute lockout after 5 failures, idle session timeout, CSRF tokens on all mutations, `scripts/reset-admin.js`.
+- **Jobs:** scheduled Namecheap Dynamic DNS updates per subdomain with cron expressions, human-readable schedule hints, next-run countdown, enable toggle, Run now, edit and delete.
+- **Structured mode** (default) that builds the DDNS request itself and checks Namecheap's XML reply; opt-in **raw shell mode** (`ALLOW_SHELL_COMMANDS`) with `{{IP}}` placeholder, timeout and capped output.
+- **Live public IP** polling from several providers; an IP change triggers every enabled job immediately.
+- **Namecheap API** subdomain create and delete through getHosts, merge, diff preview, JSON backup and setHosts; backup listing and one-click restore; sandbox support.
+- **Health checks** per subdomain (DNS resolve plus HTTP) shown as green, amber or red dots.
+- **Activity screen** with filters, paging, live tail and CSV/JSON export; retention via `LOG_RETENTION_DAYS`.
+- **Metrics panel** with container (cgroup v2) and host (`/host/proc`, `/host/sys`) CPU, memory, disk and network, pushed over WebSocket into live charts.
+- **Themes:** dark and light modes, accent presets and a custom colour, saved per browser.
+- **Security:** secrets encrypted at rest with AES-256-GCM, scrypt password hashing, Helmet with a `'self'`-only CSP and no CDN assets.
+- **Docker:** multi-stage `node:lts-alpine` image, non-root user, tini, healthcheck on `/healthz`; Compose file with read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, persistent `./data` volume and read-only host mounts.
+- **Deploy extras:** nginx and Caddy reverse proxy examples with TLS and WebSocket support.
+- **Docs:** README, User Guide, Developer Guide, Guideline (design reasoning), API contract, FEATURES checklist.
+
+### Fixed
+
+- Namecheap apply and backup restore on the same domain are serialised with a per-domain lock, so one can no longer overwrite the other.
+- Restoring a backup validates every host entry (name, type, address present; known record type) before calling setHosts.
+- Adding an A record that already exists with the same address is now a no-op (`added: []`), so the "already exists" path is shown instead of a pointless setHosts.
+- Host metrics read network stats from `/host/proc/1/net/dev` (the host's network namespace) instead of the container's own, with a fallback.
+- Subdomain validation now accepts underscore labels (e.g. `_dmarc`) on the server, matching the client.
+- Job `domain` must be the registered domain (e.g. `example.com`, not `sub.example.com`); otherwise 400.
+
+### Security
+
+- Login returns the same 401 `Invalid credentials` for unknown users, wrong passwords and locked accounts (lockout is still enforced and logged as `auth.fail` with reason `locked`), so usernames cannot be enumerated.
+- CSP `connect-src` tightened to `'self'` only.
+- Docs: set `ENCRYPTION_KEY`/`SESSION_SECRET` via env so `/data` alone does not expose secrets; shell mode can read `/data` and host `/proc`; create and chown `./data` before first start; nginx example uses `$http_host` for WebSockets on non-443 ports.
+
+[Unreleased]: https://github.com/ohmcodes/Node.CronDNS/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/ohmcodes/Node.CronDNS/releases/tag/v1.0.0

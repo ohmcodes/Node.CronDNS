@@ -1,0 +1,195 @@
+// Job persistence, validation and the public Job DTO (see docs/API.md).
+// Secrets (DDNS password, shell command) are stored encrypted and only the
+// masked/derived forms leave this module.
+import { db } from '../libs/db.js';
+import { encrypt, decrypt } from '../libs/crypto.js';
+import { config } from '../libs/config.js';
+import { HttpError, badRequest, notFound } from '../libs/errors.js';
+import { isDomain, isHost, validateCron, normalizeDomain, normalizeHost, fqdn } from '../libs/validate.js';
+import { bus, logEvent } from '../libs/events.js';
+import { maskedCommand } from './ddns.js';
+import { splitDomain } from './namecheapApi.js';
+import { nextRunFor, scheduleJob, unscheduleJob } from './scheduler.js';
+
+function parseJson(s) {
+  try {
+    return s ? JSON.parse(s) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function toJobDto(row) {
+  let rawCommand = null;
+  if (row.mode === 'shell' && row.raw_command_enc) {
+    try {
+      rawCommand = decrypt(row.raw_command_enc);
+    } catch {
+      rawCommand = null;
+    }
+  }
+  const health = parseJson(row.health_json) || { status: 'unknown', resolvedIp: null, httpStatus: null, checkedAt: null };
+  return {
+    id: row.id,
+    domain: row.domain,
+    subdomain: row.subdomain,
+    description: row.description,
+    mode: row.mode,
+    command: row.mode === 'shell' ? rawCommand ?? '' : maskedCommand({ host: row.subdomain, domain: row.domain }),
+    rawCommand,
+    hasPassword: !!row.password_enc,
+    schedule: row.schedule,
+    enabled: !!row.enabled,
+    nextRun: row.enabled ? nextRunFor(row.id) : null,
+    lastRun: row.last_run_at
+      ? { at: row.last_run_at, status: row.last_status, message: row.last_message, ip: row.last_ip, trigger: row.last_trigger }
+      : null,
+    health,
+  };
+}
+
+export function getJobRow(id) {
+  const row = db.prepare('SELECT * FROM jobs WHERE id = ?').get(Number(id));
+  if (!row) throw notFound('Job not found');
+  return row;
+}
+
+export function listJobs() {
+  return db.prepare('SELECT * FROM jobs ORDER BY domain, subdomain, id').all().map(toJobDto);
+}
+
+export function getJob(id) {
+  return toJobDto(getJobRow(id));
+}
+
+/**
+ * Validate a create/update body. `existing` is the current row for updates,
+ * which lets an empty password keep the stored one.
+ */
+function validateBody(body, existing = null) {
+  const b = body && typeof body === 'object' ? body : {};
+  const domain = normalizeDomain(b.domain);
+  const subdomain = normalizeHost(b.subdomain ?? '');
+  if (!isDomain(domain)) throw badRequest('Invalid domain');
+  splitDomain(domain); // 400 unless SLD + TLD only ("Use the registered domain only ..."), e.g. rejects sub.example.com
+  if (!isHost(subdomain)) throw badRequest('Invalid subdomain');
+  const description = typeof b.description === 'string' ? b.description.trim().slice(0, 500) : '';
+  const mode = b.mode === 'shell' ? 'shell' : b.mode === 'structured' || b.mode === undefined ? 'structured' : null;
+  if (!mode) throw badRequest('mode must be "structured" or "shell"');
+  if (mode === 'shell' && !config.allowShell) {
+    throw new HttpError(403, 'Shell commands are disabled (ALLOW_SHELL_COMMANDS=false)', 'SHELL_DISABLED');
+  }
+  const cron = validateCron(b.schedule);
+  if (!cron.valid) throw badRequest(`Invalid schedule: ${cron.error}`);
+  const enabled = b.enabled === undefined ? true : !!b.enabled;
+
+  let passwordEnc = existing?.password_enc ?? null;
+  let rawEnc = existing?.raw_command_enc ?? null;
+  if (mode === 'structured') {
+    if (typeof b.password === 'string' && b.password.length > 0) {
+      if (b.password.length > 256) throw badRequest('Password too long');
+      passwordEnc = encrypt(b.password);
+    }
+    if (!passwordEnc) throw badRequest('DDNS password is required');
+    rawEnc = null;
+  } else {
+    const raw = typeof b.rawCommand === 'string' ? b.rawCommand.trim() : '';
+    if (raw) {
+      if (raw.length > 4000) throw badRequest('Command too long');
+      if (/[\r\n]/.test(raw)) throw badRequest('Command must be a single line');
+      rawEnc = encrypt(raw);
+    }
+    if (!rawEnc) throw badRequest('rawCommand is required for shell mode');
+    passwordEnc = null;
+  }
+  return { domain, subdomain, description, mode, passwordEnc, rawEnc, schedule: cron.expr, enabled: enabled ? 1 : 0 };
+}
+
+export function createJob(body) {
+  const v = validateBody(body);
+  const now = new Date().toISOString();
+  const res = db
+    .prepare(
+      `INSERT INTO jobs (domain, subdomain, description, mode, password_enc, raw_command_enc, schedule, enabled, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(v.domain, v.subdomain, v.description, v.mode, v.passwordEnc, v.rawEnc, v.schedule, v.enabled, now, now);
+  const row = getJobRow(Number(res.lastInsertRowid));
+  scheduleJob(row);
+  logEvent({
+    type: 'job.create',
+    jobId: row.id,
+    message: `Created job ${fqdn(row.subdomain, row.domain)} (${row.mode}, ${row.schedule})`,
+    data: { domain: row.domain, subdomain: row.subdomain, mode: row.mode, schedule: row.schedule, enabled: !!row.enabled },
+  });
+  bus.emit('jobs.changed');
+  return toJobDto(row);
+}
+
+export function updateJob(id, body) {
+  const existing = getJobRow(id);
+  const v = validateBody(body, existing);
+  db.prepare(
+    `UPDATE jobs SET domain = ?, subdomain = ?, description = ?, mode = ?, password_enc = ?, raw_command_enc = ?,
+       schedule = ?, enabled = ?, updated_at = ?,
+       health_json = CASE WHEN domain = ? AND subdomain = ? THEN health_json ELSE NULL END
+     WHERE id = ?`,
+  ).run(
+    v.domain,
+    v.subdomain,
+    v.description,
+    v.mode,
+    v.passwordEnc,
+    v.rawEnc,
+    v.schedule,
+    v.enabled,
+    new Date().toISOString(),
+    v.domain,
+    v.subdomain,
+    existing.id,
+  );
+  const row = getJobRow(existing.id);
+  scheduleJob(row);
+  const changed = ['domain', 'subdomain', 'description', 'mode', 'schedule', 'enabled'].filter(
+    (k) => String(existing[k]) !== String(row[k]),
+  );
+  if (typeof body?.password === 'string' && body.password) changed.push('password');
+  if (typeof body?.rawCommand === 'string' && body.rawCommand && row.mode === 'shell') changed.push('rawCommand');
+  logEvent({
+    type: 'job.update',
+    jobId: row.id,
+    message: `Updated job ${fqdn(row.subdomain, row.domain)}${changed.length ? ` (${changed.join(', ')})` : ''}`,
+    data: { changed },
+  });
+  bus.emit('jobs.changed');
+  return toJobDto(row);
+}
+
+export function setJobEnabled(id, enabled) {
+  if (typeof enabled !== 'boolean') throw badRequest('enabled must be a boolean');
+  const existing = getJobRow(id);
+  db.prepare('UPDATE jobs SET enabled = ?, updated_at = ? WHERE id = ?').run(enabled ? 1 : 0, new Date().toISOString(), existing.id);
+  const row = getJobRow(existing.id);
+  scheduleJob(row);
+  logEvent({
+    type: 'job.update',
+    jobId: row.id,
+    message: `${enabled ? 'Enabled' : 'Disabled'} job ${fqdn(row.subdomain, row.domain)}`,
+    data: { changed: ['enabled'], enabled },
+  });
+  bus.emit('jobs.changed');
+  return toJobDto(row);
+}
+
+export function deleteJob(id, extra = {}) {
+  const row = getJobRow(id);
+  unscheduleJob(row.id);
+  db.prepare('DELETE FROM jobs WHERE id = ?').run(row.id);
+  logEvent({
+    type: 'job.delete',
+    jobId: row.id,
+    message: `Deleted job ${fqdn(row.subdomain, row.domain)}${extra.backupFile ? ' and removed its DNS records' : ''}`,
+    data: { domain: row.domain, subdomain: row.subdomain, ...extra },
+  });
+  bus.emit('jobs.changed');
+}
