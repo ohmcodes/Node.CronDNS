@@ -7,6 +7,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Run all:** one button runs every enabled job and reports which ones failed.
+- **Jobs table:** click a header to sort (ascending, descending, back to your order); drag rows by the ⋮⋮ handle (or use ↑/↓) to arrange them, saved on the server; a **Columns** menu hides/shows columns and also offers sorting on phones; page sizes 10, 20, 30, 50 and 100.
+- **Preferences saved to your account:** theme, page sizes, hidden columns, sorting, metrics graph and Activity live tail are stored on the server, so they survive refreshes, redeploys and other browsers.
+- **Export selection:** tick which jobs to export.
+- **Import choice for existing jobs:** skip them (default) or replace them, and untick any row to leave it out.
+- **Persistence check:** the log says at start whether an existing database is used (admin and 2FA already set up) or a new empty one was created, and the dashboard warns in red when `/data` is not a mounted folder.
+- **Live updates without WebSockets:** when the WebSocket can't connect, the dashboard polls every 5 s (metrics, IP, jobs) and the status dot turns amber with an explanation. New `ALLOWED_ORIGINS` setting, and `X-Forwarded-Host` is accepted with `TRUST_PROXY`, for reverse proxies that rewrite the Host header.
+
+### Fixed
+- **"Waiting for metrics…" and a red status dot behind a reverse proxy:** the WebSocket was refused when the proxy changed the Host header; it now falls back to polling and logs the reason.
 - **Domains with saved Dynamic DNS passwords:** Settings → Domains stores each domain's Dynamic DNS password once (encrypted). Add entry now picks the domain from a dropdown, with **+ Add domain…** to add a new one and its password inline; jobs use the domain's password unless given their own.
 - **Namecheap failures are visible and retryable:** when "Also create this subdomain at Namecheap" fails, a dialog shows the reason with Retry and Open settings, the job row keeps a **Namecheap failed** badge, the failure is logged in Activity, and a new cloud button on each row retries it.
 - **Clearer Namecheap errors:** IP-whitelist, API-key and username errors now say what to fix.

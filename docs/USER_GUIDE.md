@@ -139,7 +139,19 @@ A one-click restore is available for every backup.
 
 The header shows the logo, your **live public IP**, the theme switcher, the Activity tab and logout. The IP is checked every `IP_POLL_SECONDS` (default 60) against several providers. **When it changes, every enabled job runs straight away**, without waiting for its schedule, and the change is logged.
 
-The jobs table has one row per subdomain. With more than 10 jobs a pager appears under the table; pick 10, 25, 50 or 100 rows per page (remembered in this browser). The Activity screen has the same pager.
+The jobs table has one row per subdomain. Above it:
+
+- **Run all** runs every enabled job now (after a confirmation) and reports how many succeeded and which failed.
+- **Columns** lets you hide or show columns and choose a sort order (on a phone, where the table becomes cards, this is where you sort).
+- **Import / Export / Add entry**, see below.
+
+**Sorting:** click a column header to sort by it, click again for descending, and a third time to go back to your own order. **Your own order:** while no sort is active each row has a ⋮⋮ handle. Drag it to move the row, or focus it and press ↑ / ↓. The order is saved on the server.
+
+**Pages:** the pager under the table shows 10, 20, 30, 50 or 100 jobs per page. The Activity screen has the same pager.
+
+**Your settings are saved to your account**, not just this browser: theme, page sizes, hidden columns, sorting, the chosen metrics graph and the Activity live-tail switch. They survive a refresh, a redeploy, and logging in from another browser.
+
+The small dot next to the IP shows the live connection: **green** = connected; **amber** = the live connection is blocked, so the page updates itself every 5 seconds instead (see Troubleshooting); **yellow** = connecting; **red** = offline.
 
 | Column | Meaning |
 |---|---|
@@ -203,8 +215,8 @@ The **structured equivalent** is just: Domain `domain`, Subdomain `subdomain`, D
 
 Use **Export** and **Import** next to **Add entry** to move jobs in and out as a CSV file. This is handy for backups, for editing many jobs in a spreadsheet, or for moving to another CronDNS.
 
-- **Export** downloads every job. By default the DDNS passwords and shell commands are left out. Tick **Include DDNS passwords and shell commands** to include them; that needs your 2FA code, and the file then holds your passwords in plain text, so keep it safe.
-- **Import:** pick a `.csv` file. CronDNS first shows what each row would do: **new**, **updated** (with the fields that change), **unchanged**, or an **error** with its line number. Rows with errors are skipped. Enter your 2FA code and click **Import** to apply the rest. **Download a template** gives you a file with the right columns.
+- **Export** lists every job with a checkbox (all ticked; **Select all** / **Select none**) and downloads the ticked ones. By default the DDNS passwords and shell commands are left out. Tick **Include DDNS passwords and shell commands** to include them; that needs your 2FA code, and the file then holds your passwords in plain text, so keep it safe.
+- **Import:** pick a `.csv` file. CronDNS first shows what each row would do: **new**, **updated** (with the fields that change), **unchanged**, or an **error** with its line number. Rows with errors are skipped. If some jobs already exist, choose **Skip it (keep mine)** (the default) or **Replace it with the CSV row**. Each row also has a checkbox, so you can leave out any row. Enter your 2FA code and click **Import** to apply the ticked rows. **Download a template** gives you a file with the right columns.
 
 Columns: `domain`, `subdomain` and `schedule` are required. `description`, `mode` (`structured` or `shell`), `enabled` (`true`/`false`), `ddns_password` and `raw_command` are optional. Rows are matched to existing jobs by domain + subdomain. A blank password or command keeps the one already stored, so you can re-import an export without secrets to change schedules or descriptions. New structured jobs need a `ddns_password`.
 
@@ -256,7 +268,7 @@ When CronDNS runs outside Docker, a single **System** view is shown. On Docker D
 
 ## 10. Themes
 
-Use the theme switcher in the header to choose dark or light mode, an accent (cyan, magenta, lime, amber, violet) or a custom colour. Your choice is saved in this browser.
+Use the theme switcher in the header to choose dark or light mode, an accent (cyan, magenta, lime, amber, violet) or a custom colour. Your choice is saved to your account, so every browser you log in from uses it.
 
 ## 11. Maintenance
 
@@ -297,6 +309,8 @@ If you let CronDNS generate its keys, `crondns-data/secrets.json` is part of tha
 
 | Symptom | Fix |
 |---|---|
+| After a redeploy you are asked for the deploy token, a new account and 2FA again | The container started with an empty data folder: your old one was not mounted or was deleted (deploy tools often wipe the checkout folder, including git-ignored folders such as `./crondns-data`). Keep the data outside the checkout: `HOST_DATA_DIR=/opt/crondns-data` (create it and `sudo chown -R 1000:1000` it). The log says at start whether it is using an existing database or created a new one, and the dashboard shows a red **Your data is not persistent** box when `/data` is not a mount. Setup is only ever asked while the database has no admin. |
+| "Waiting for metrics…" never changes, or the dot next to the IP stays red/amber | The live WebSocket is being refused. The page now falls back to updating every 5 s (amber dot). To get live updates back: behind a reverse proxy, forward WebSockets (`Upgrade`/`Connection` headers, see deploy/) and set `TRUST_PROXY=true`; if the proxy changes the Host header, add your URL to `ALLOWED_ORIGINS` (e.g. `https://dns.example.com`). The server log says "WebSocket refused" with the Origin and Host it saw. |
 | Container restarts, logs say "cannot write to its data folder" or mention `EACCES` on `/data` | Docker created `./crondns-data` as root. Run `docker compose down`, then `mkdir -p crondns-data && sudo chown -R 1000:1000 crondns-data`, then `docker compose up -d`. |
 | Login seems to work but you land back on the login page | You are on plain `http://` with `COOKIE_SECURE=true`. Set it to `false`, or use HTTPS. |
 | Everyone gets rate-limited at once behind a proxy | Set `TRUST_PROXY=true` |

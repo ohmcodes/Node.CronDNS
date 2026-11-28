@@ -13,6 +13,7 @@ import settingsRoutes from '../routes/settings.js';
 import eventRoutes from '../routes/events.js';
 import metaRoutes from '../routes/meta.js';
 import pageRoutes from '../routes/pages.js';
+import prefsRoutes from '../routes/prefs.js';
 
 export function createApp() {
   const app = express();
@@ -88,6 +89,7 @@ export function createApp() {
   api.use('/dns', dnsRoutes);
   api.use('/settings', settingsRoutes);
   api.use('/events', eventRoutes);
+  api.use('/prefs', prefsRoutes);
   api.use(notFoundApi);
 
   app.use('/api', api);

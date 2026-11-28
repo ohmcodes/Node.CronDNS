@@ -5,6 +5,7 @@
 // and re-theme on the window 'themechange' event.
 import { el, html, formatBytes, formatRate, formatDuration, pct } from './util.js';
 import { chartColors } from './theme.js';
+import { getPref, setPref } from './prefs.js';
 
 const MAX_POINTS = 60;
 const DEFAULT_SERIES = 'cpu';
@@ -94,7 +95,8 @@ function meter(label, used, total, series, selected, extra = '') {
 class Column {
   constructor(title) {
     this.title = title;
-    this.selected = DEFAULT_SERIES;
+    this.prefKey = `metrics.${title.toLowerCase()}`;
+    this.selected = getPref(this.prefKey, DEFAULT_SERIES);
     this.labels = [];
     this.history = {}; // series key -> array of line arrays
     this.root = el('section', { class: 'metrics-col', 'aria-label': `${title} metrics` });
@@ -143,13 +145,14 @@ class Column {
       this.labels.shift();
       Object.values(this.history).forEach((lines) => lines.forEach((l) => l.shift()));
     }
-    if (!this.history[this.selected]) this.selected = DEFAULT_SERIES;
+    if (!this.history[this.selected]) this.selected = seriesDef(this.selected) ? this.selected : DEFAULT_SERIES;
     this.render();
   }
 
   select(key) {
     if (!seriesDef(key) || key === this.selected) return;
     this.selected = key;
+    setPref(this.prefKey, key);
     this.root.querySelectorAll('[data-series]').forEach((b) => {
       const on = b.dataset.series === key;
       b.classList.toggle('active', on);

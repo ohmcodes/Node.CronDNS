@@ -1,7 +1,7 @@
 // Job persistence, validation and the public Job DTO (see docs/API.md).
 // Secrets (DDNS password, shell command) are stored encrypted and only the
 // masked/derived forms leave this module.
-import { db } from '../libs/db.js';
+import { db, transaction } from '../libs/db.js';
 import { encrypt, decrypt } from '../libs/crypto.js';
 import { config } from '../libs/config.js';
 import { HttpError, badRequest, notFound } from '../libs/errors.js';
@@ -44,6 +44,7 @@ export function toJobDto(row) {
     passwordSource: row.mode !== 'structured' ? null : row.password_enc ? 'job' : hasDomainPassword(row.domain) ? 'domain' : null,
     schedule: row.schedule,
     enabled: !!row.enabled,
+    sortOrder: row.sort_order ?? row.id,
     nextRun: row.enabled ? nextRunFor(row.id) : null,
     lastRun: row.last_run_at
       ? { at: row.last_run_at, status: row.last_status, message: row.last_message, ip: row.last_ip, trigger: row.last_trigger }
@@ -61,7 +62,7 @@ export function getJobRow(id) {
 }
 
 export function listJobs() {
-  return db.prepare('SELECT * FROM jobs ORDER BY domain, subdomain, id').all().map(toJobDto);
+  return db.prepare('SELECT * FROM jobs ORDER BY sort_order, id').all().map(toJobDto);
 }
 
 export function getJob(id) {
@@ -129,8 +130,8 @@ export function createJob(body) {
   const now = new Date().toISOString();
   const res = db
     .prepare(
-      `INSERT INTO jobs (domain, subdomain, description, mode, password_enc, raw_command_enc, schedule, enabled, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO jobs (domain, subdomain, description, mode, password_enc, raw_command_enc, schedule, enabled, created_at, updated_at, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM jobs))`,
     )
     .run(v.domain, v.subdomain, v.description, v.mode, v.passwordEnc, v.rawEnc, v.schedule, v.enabled, now, now);
   const row = getJobRow(Number(res.lastInsertRowid));
@@ -193,6 +194,24 @@ function saveDomainPasswordFor(domain, password) {
     message: `${had ? 'Replaced' : 'Saved'} the Dynamic DNS password for ${domain}`,
     data: { domain },
   });
+}
+
+/**
+ * Save the manual row order (drag & drop). `ids` is every job id in the new order;
+ * ids not listed keep their relative order after the listed ones.
+ */
+export function reorderJobs(ids) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 10000) throw badRequest('ids must be a non-empty array of job ids');
+  const wanted = ids.map(Number);
+  if (wanted.some((n) => !Number.isInteger(n) || n < 1)) throw badRequest('ids must be job ids');
+  if (new Set(wanted).size !== wanted.length) throw badRequest('ids contains duplicates');
+  const all = db.prepare('SELECT id FROM jobs ORDER BY sort_order, id').all().map((r) => r.id);
+  const known = new Set(all);
+  const order = wanted.filter((id) => known.has(id)).concat(all.filter((id) => !wanted.includes(id)));
+  const upd = db.prepare('UPDATE jobs SET sort_order = ? WHERE id = ?');
+  transaction(() => order.forEach((id, i) => upd.run(i + 1, id)));
+  bus.emit('jobs.changed');
+  return listJobs();
 }
 
 export function setJobEnabled(id, enabled) {

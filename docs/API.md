@@ -38,7 +38,9 @@ Static files:
 - `GET /api/auth/me` → `{ username }`, or 401 if not logged in.
 
 ## Meta / IP
-- `GET /api/meta` → `{ version, startedAt, uptimeSec, inDocker, allowShell, nodeVersion }`
+- `GET /api/meta` → `{ version, startedAt, uptimeSec, inDocker, allowShell, nodeVersion, storage: { persistent, mounted, warning } }`. `storage.persistent` is `false` (with a `warning`) when running in Docker and `/data` is not a mount, `true` when it is, `null` when unknown.
+- `GET /api/metrics` → the same payload as the WebSocket `metrics` message. Used by the dashboard when the WebSocket can't connect.
+- `GET /api/prefs` → the user's UI preferences (an object). `PUT /api/prefs` `{ key: value, key2: null }` merges (null removes a key) and returns the result. Keys: letters, digits, `. _ -`; max 16 KB in total. Used for theme, page sizes, `jobs.sort`, `jobs.hiddenColumns`, metrics selection, Activity live tail.
 - `GET /api/ip` → `{ ip, changedAt, checkedAt, history: [{ ip, at }] }`. The history holds the last 20 changes.
 - `POST /api/debug/ip` `{ ip }` exists only when `NODE_ENV=development`. It pretends the IP changed, which triggers every enabled job.
 
@@ -64,15 +66,17 @@ Job object:
 - `password` is optional when a password is saved for the domain (see Settings below). `rememberPassword: true` saves the given password for the whole domain instead of on the job.
 - `PUT /api/jobs/:id` takes the same body. An empty or missing `password` keeps the stored one; `useDomainPassword: true` drops the job's own password so it uses the domain's. Returns `Job`.
 - `PATCH /api/jobs/:id/enabled` `{ enabled }` → `Job`
+- `POST /api/jobs/run-all` runs every enabled job now (trigger `manual`, 4 at a time) → `{ total, ok, error, results: [{ id, fqdn, status, message, ip }] }`.
+- `PUT /api/jobs/order` `{ ids: [jobId, ...] }` saves the manual order (drag & drop) → `Job[]` in the new order. Ids left out keep their order after the listed ones. `GET /api/jobs` returns jobs in this order; each `Job` has `sortOrder`.
 - `POST /api/jobs/:id/run` → `{ status: "ok"|"error", message, ip }`. Runs immediately with trigger `manual`.
 - **Step-up 2FA:** job delete, DNS apply and DNS restore need a fresh code in the body as `totp` (6-digit TOTP or a recovery code), even when logged in. No code gives 403 `STEP_UP_REQUIRED`; a wrong or already-used code gives 403 `STEP_UP_FAILED` and counts toward the login lockout (429 `LOCKED`).
 - `DELETE /api/jobs/:id` with body `{ totp, previewId? }`. If `previewId` is given (from a `remove` preview), the Namecheap change is applied first. If that fails, the job is **kept** and the call returns 502. Returns `{ ok: true, backupFile? }`.
 ### Jobs CSV
 Columns: `domain, subdomain, description, mode, schedule, enabled, ddns_password, raw_command`. Cells that start with `= + - @` are written with a leading `'` (spreadsheet formula guard), which the import strips again.
-- `GET /api/jobs/export.csv` downloads every job **without** secrets (`ddns_password` and `raw_command` left blank).
-- `POST /api/jobs/export.csv` `{ totp }` downloads every job **with** DDNS passwords and shell commands. Step-up 2FA.
+- `GET /api/jobs/export.csv[?ids=1,2,3]` downloads every job (or only those ids) **without** secrets (`ddns_password` and `raw_command` left blank).
+- `POST /api/jobs/export.csv` `{ totp, ids? }` downloads every job **with** DDNS passwords and shell commands. Step-up 2FA.
 - `POST /api/jobs/import/preview` with the CSV as the body (`Content-Type: text/csv`, max 1 MB, 1000 rows) is a dry run that changes nothing. It returns `{ rows: [{ line, domain, subdomain, action, changes?, error? }], counts: { create, update, unchanged, error } }`. `action` is `create | update | unchanged | error`.
-- `POST /api/jobs/import` takes the same body plus the header `X-2FA-Code` (step-up 2FA). It applies the valid rows and returns `{ created, updated, unchanged, skipped, failed: [{ line, error }], rows }`. Rows match existing jobs by domain + subdomain. A blank `ddns_password` / `raw_command` keeps the stored value, and a blank `enabled` keeps the current state (new jobs default to enabled).
+- `POST /api/jobs/import[?onExisting=skip|replace&lines=2,5,7]` takes the same body plus the header `X-2FA-Code` (step-up 2FA). `onExisting=skip` leaves jobs that already exist untouched (default `replace`); `lines` limits the import to those CSV line numbers. It applies the valid rows and returns `{ created, updated, unchanged, skipped, failed: [{ line, error }], rows }`. Rows match existing jobs by domain + subdomain. A blank `ddns_password` / `raw_command` keeps the stored value, and a blank `enabled` keeps the current state (new jobs default to enabled).
 
 - `GET /api/cron/describe?expr=*/5 * * * *` → `{ valid, description, next: [iso, iso, iso] }`
 

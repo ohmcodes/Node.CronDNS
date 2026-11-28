@@ -44,8 +44,9 @@ function safeDecrypt(v) {
 }
 
 /** CSV text of every job. Secrets only when includeSecrets is true. */
-export function exportJobsCsv({ includeSecrets = false } = {}) {
-  const rows = db.prepare('SELECT * FROM jobs ORDER BY domain, subdomain, id').all().map((r) => [
+export function exportJobsCsv({ includeSecrets = false, ids = null } = {}) {
+  const only = Array.isArray(ids) && ids.length ? new Set(ids.map(Number)) : null;
+  const rows = db.prepare('SELECT * FROM jobs ORDER BY sort_order, id').all().filter((r) => !only || only.has(r.id)).map((r) => [
     r.domain,
     r.subdomain,
     r.description || '',
@@ -160,9 +161,21 @@ export function planImport(text) {
   return { rows, counts, plan };
 }
 
-/** Apply the valid rows of an import. Rows with errors are skipped. */
-export function applyImport(text) {
-  const { rows, counts, plan } = planImport(text);
+/**
+ * Apply the valid rows of an import. Rows with errors are skipped.
+ * options.onExisting: 'replace' (default) updates jobs that already exist,
+ *   'skip' leaves them alone.
+ * options.lines: optional list of CSV line numbers to apply; other rows are skipped.
+ */
+export function applyImport(text, { onExisting = 'replace', lines = null } = {}) {
+  const { rows, counts, plan: fullPlan } = planImport(text);
+  const pick = Array.isArray(lines) && lines.length ? new Set(lines.map(Number)) : null;
+  let skippedByChoice = 0;
+  const plan = fullPlan.filter((p) => {
+    const keep = (!pick || pick.has(p.line)) && !(p.kind === 'update' && onExisting === 'skip');
+    if (!keep) skippedByChoice++;
+    return keep;
+  });
   const failed = [];
   let created = 0;
   let updated = 0;
@@ -174,12 +187,12 @@ export function applyImport(text) {
       failed.push({ line: p.line, error: err.message });
     }
   }
-  const result = { created, updated, unchanged: counts.unchanged, skipped: counts.error, failed, rows };
+  const result = { created, updated, unchanged: counts.unchanged, skipped: counts.error + skippedByChoice, failed, rows };
   logEvent({
     type: 'job.update',
     level: failed.length || counts.error ? 'warn' : 'info',
-    message: `Imported jobs from CSV: ${created} created, ${updated} updated, ${counts.unchanged} unchanged, ${counts.error + failed.length} skipped`,
-    data: { created, updated, unchanged: counts.unchanged, skipped: counts.error, failed },
+    message: `Imported jobs from CSV: ${created} created, ${updated} updated, ${counts.unchanged} unchanged, ${counts.error + skippedByChoice + failed.length} skipped`,
+    data: { created, updated, unchanged: counts.unchanged, skipped: counts.error + skippedByChoice, onExisting, failed },
   });
   return result;
 }

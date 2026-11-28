@@ -142,3 +142,31 @@ export async function runJob(jobId, trigger = 'manual') {
     }
   }
 }
+
+/**
+ * Run every enabled job now, a few at a time. Resolves
+ * { total, ok, error, results: [{ id, fqdn, status, message, ip }] }.
+ */
+export async function runAllJobs(trigger = 'manual', concurrency = 4) {
+  const rows = db.prepare('SELECT id, domain, subdomain FROM jobs WHERE enabled = 1 ORDER BY sort_order, id').all();
+  const results = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < rows.length) {
+      const row = rows[next++];
+      const r = await runJob(row.id, trigger).catch((err) => ({ status: 'error', message: err.message, ip: null }));
+      results.push({ id: row.id, fqdn: fqdn(row.subdomain, row.domain), ...r });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, rows.length) }, worker));
+  const ok = results.filter((r) => r.status === 'ok').length;
+  logEvent({
+    type: 'job.run',
+    level: ok === results.length ? 'info' : 'warn',
+    message: `Run all: ${ok} of ${results.length} job(s) ok`,
+    data: { trigger, total: results.length, ok, error: results.length - ok },
+  });
+  const order = new Map(rows.map((r, i) => [r.id, i]));
+  results.sort((a, b) => order.get(a.id) - order.get(b.id));
+  return { total: results.length, ok, error: results.length - ok, results };
+}

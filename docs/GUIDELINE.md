@@ -180,3 +180,15 @@ The job form's domain field is a dropdown of saved domains on purpose: it stops 
 ## 13. A Namecheap step that fails must stay visible
 
 A toast disappears, so the outcome of "create at Namecheap" is written to `jobs.dns_json` by `setJobDnsStatus()` (preview → `pending`, apply → `ok`/`error`) and failures are logged as `dns.sethosts` events. The table shows it and the cloud button reruns the same preview → diff → apply flow. `apiErrorHint()` adds a plain next step to the common Namecheap errors (IP not whitelisted, bad key, wrong username).
+
+## 14. Preferences live on the server, localStorage is only a cache
+
+`public/js/prefs.js` keeps per-user UI settings in `users.prefs_json` (GET/PUT `/api/prefs`). Widgets read the localStorage copy synchronously so the first paint is right, then listen for the `prefsloaded` event and re-read when the server copy differs (another browser changed it). Writes are debounced. Rule of thumb: anything a user would be annoyed to set twice goes through `getPref`/`setPref`, never straight to localStorage.
+
+## 15. Never let the dashboard look frozen
+
+The WebSocket is the fast path, not the only path. If it isn't open within 5 s, `layout.js` polls `/api/ip`, `/api/metrics` and `/api/jobs` and feeds the results through `ws.emitLocal()`, so page code doesn't care where data came from. The status dot says which path is in use. The server logs *why* it refused a socket (Origin vs Host), because "nothing updates" is otherwise impossible to debug remotely.
+
+## 16. Say out loud whether data survived
+
+A redeploy that silently starts with an empty database looks like "it asks me to set up again". `libs/storage.js` checks whether `/data` is really a mount, and `server/index.js` logs whether the database already existed. Both are cheap and turn a mystery into a one-line answer.

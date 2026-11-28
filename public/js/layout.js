@@ -5,6 +5,7 @@ import * as ws from './ws.js';
 import { el, html, raw, icons, createStore, formatDuration } from './util.js';
 import { PRESETS, getTheme, toggleMode, setAccent } from './theme.js';
 import { toast } from './toast.js';
+import { loadPrefs } from './prefs.js';
 
 /** Live public IP: { ip, changedAt, checkedAt, history } */
 export const ipStore = createStore(null);
@@ -118,14 +119,80 @@ function renderHeader(active) {
     lastIp = d.ip;
   });
 
-  // --- WS status dot ---
+  // --- Live-connection dot ---
+  // green = WebSocket connected; amber = WebSocket unavailable, updating by polling
+  // every few seconds instead; yellow = connecting; red = offline.
   const dot = header.querySelector('#ws-dot');
+  const showDot = () => {
+    const state = ws.getState();
+    let key = state;
+    let label;
+    if (state === 'open') label = 'Live connection: connected';
+    else if (polling.active && polling.ok) {
+      key = 'polling';
+      label = 'Live connection unavailable, updating every 5 s instead. Usually a reverse proxy without WebSocket support, or TRUST_PROXY / ALLOWED_ORIGINS not set (see the server log).';
+    } else if (state === 'connecting') label = 'Live connection: connecting';
+    else label = 'Live connection: disconnected, retrying';
+    dot.dataset.state = key;
+    dot.setAttribute('aria-label', label);
+    dot.title = label;
+  };
+  polling.onChange = showDot;
   ws.onStatus((state) => {
-    dot.dataset.state = state;
-    const label = state === 'open' ? 'connected' : state === 'connecting' ? 'connecting' : 'disconnected, retrying';
-    dot.setAttribute('aria-label', `Live connection: ${label}`);
-    dot.title = `Live connection: ${label}`;
+    if (state === 'open') stopPolling();
+    else schedulePolling();
+    showDot();
   });
+}
+
+// ---- REST polling fallback ------------------------------------------------
+// The dashboard normally gets the IP, jobs and metrics pushed over the WebSocket.
+// If that can't connect (proxy without WebSocket support, Origin/Host mismatch,
+// corporate firewall), poll the same data over plain HTTP so nothing looks stuck.
+const POLL_MS = 5000;
+const polling = { active: false, ok: false, timer: null, wait: null, ticks: 0, onChange: null };
+
+function schedulePolling() {
+  if (polling.active || polling.wait) return;
+  polling.wait = setTimeout(() => {
+    polling.wait = null;
+    if (ws.getState() !== 'open') startPolling();
+  }, POLL_MS);
+}
+
+function startPolling() {
+  polling.active = true;
+  const tick = async () => {
+    const calls = [get('/api/ip').then(setIp)];
+    if (ws.hasHandlers('metrics')) calls.push(get('/api/metrics').then((m) => ws.emitLocal('metrics', m)));
+    // Jobs change less often; every third tick is plenty.
+    if (ws.hasHandlers('jobs') && polling.ticks % 3 === 0) calls.push(get('/api/jobs').then((j) => ws.emitLocal('jobs', j)));
+    polling.ticks += 1;
+    const results = await Promise.allSettled(calls);
+    polling.ok = results.some((r) => r.status === 'fulfilled');
+    polling.onChange?.();
+  };
+  tick();
+  polling.timer = setInterval(tick, POLL_MS);
+}
+
+function stopPolling() {
+  clearTimeout(polling.wait);
+  polling.wait = null;
+  clearInterval(polling.timer);
+  polling.timer = null;
+  polling.active = false;
+  polling.ok = false;
+}
+
+// A visible warning when the data folder is not persistent (see libs/storage.js).
+function renderStorageWarning(meta) {
+  const warning = meta?.storage?.warning;
+  const main = document.getElementById('main');
+  if (!warning || !main || document.getElementById('storage-warning')) return;
+  const box = el('div', { class: 'callout err storage-warning', id: 'storage-warning', role: 'alert' });
+  box.innerHTML = html`<b>Your data is not persistent.</b> ${warning}`;
+  main.prepend(box);
 }
 
 function renderFooter() {
@@ -165,6 +232,7 @@ function renderFooter() {
  * @param {'dashboard'|'activity'} active
  */
 export async function initLayout(active) {
+  loadPrefs(); // theme etc. follow the server copy once it arrives
   renderHeader(active);
   renderFooter();
 
@@ -177,7 +245,10 @@ export async function initLayout(active) {
   ws.connect();
 
   const [meta, ip] = await Promise.allSettled([get('/api/meta'), get('/api/ip')]);
-  if (meta.status === 'fulfilled') metaStore.set(meta.value);
+  if (meta.status === 'fulfilled') {
+    metaStore.set(meta.value);
+    renderStorageWarning(meta.value);
+  }
   if (ip.status === 'fulfilled' && !ipStore.get()) setIp(ip.value);
   return { meta: meta.status === 'fulfilled' ? meta.value : null };
 }

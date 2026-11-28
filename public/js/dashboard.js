@@ -1,12 +1,13 @@
 // Dashboard screen entry point.
-import { get, del, errorMessage } from './api.js';
+import { get, post, del, errorMessage } from './api.js';
 import * as ws from './ws.js';
 import { initLayout, ipStore, metaStore, onSettings } from './layout.js';
 import { createJobsTable } from './jobs-table.js';
 import { createMetricsPanel } from './metrics.js';
 import { openJobForm, createAtNamecheap } from './job-form.js';
 import { openSettings } from './settings.js';
-import { openModal, totpField, isStepUpError } from './modal.js';
+import { openModal, confirmModal, totpField, isStepUpError } from './modal.js';
+import { loadPrefs } from './prefs.js';
 import { requestPreview, renderDiff } from './dns-diff.js';
 import { openExportModal, openImportModal } from './jobs-csv.js';
 import { el, html, busy, fqdn, timeAgo } from './util.js';
@@ -22,6 +23,34 @@ const table = createJobsTable(document.getElementById('jobs'), {
   onNamecheap: (job) => createAtNamecheap(job, liveIp()),
 });
 const metrics = createMetricsPanel(document.getElementById('metrics'));
+table.attachColumnsMenu(document.getElementById('table-columns'));
+
+// Run every enabled job now.
+document.getElementById('run-all').addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  const enabled = table.getJobs().filter((j) => j.enabled);
+  if (!enabled.length) { toast('No enabled jobs to run.', { type: 'info' }); return; }
+  const ok = await confirmModal({
+    title: 'Run all jobs',
+    message: `Run all ${enabled.length} enabled job${enabled.length === 1 ? '' : 's'} now? Each one sends a Dynamic DNS update with the live IP.`,
+    confirmLabel: 'Run all',
+  });
+  if (!ok) return;
+  const ids = enabled.map((j) => j.id);
+  const restore = busy(button, 'Running…');
+  table.setRunning(ids, true);
+  try {
+    const r = await post('/api/jobs/run-all', {});
+    const failed = r.results.filter((x) => x.status !== 'ok');
+    if (!failed.length) toast(`Run all: ${r.ok} of ${r.total} ok`, { type: 'ok' });
+    else toast(`Run all: ${r.ok} of ${r.total} ok. Failed: ${failed.map((x) => `${x.fqdn} (${x.message})`).join('; ')}`, { type: 'error', timeout: 12000 });
+  } catch (err) {
+    toast(`Run all failed: ${errorMessage(err)}`, { type: 'error' });
+  } finally {
+    table.setRunning(ids, false);
+    restore();
+  }
+});
 
 // Live IP in the jobs table header
 const ipValue = document.getElementById('table-ip');
@@ -164,6 +193,7 @@ function showError(box, msg) {
 }
 
 (async function main() {
+  await loadPrefs();
   await initLayout('dashboard');
   try {
     table.setJobs(await get('/api/jobs'));

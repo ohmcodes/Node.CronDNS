@@ -50,10 +50,7 @@ function open() {
     let msg;
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (!msg || typeof msg.type !== 'string') return;
-    const set = handlers.get(msg.type);
-    if (set) set.forEach((fn) => { try { fn(msg.data); } catch (e) { console.error('[ws] handler', e); } });
-    const any = handlers.get('*');
-    if (any) any.forEach((fn) => { try { fn(msg); } catch (e) { console.error(e); } });
+    dispatch(msg);
   });
 
   socket.addEventListener('close', (ev) => {
@@ -70,6 +67,26 @@ function open() {
   socket.addEventListener('error', () => {
     // 'close' follows; nothing else to do.
   });
+}
+
+function dispatch(msg) {
+  const set = handlers.get(msg.type);
+  if (set) set.forEach((fn) => { try { fn(msg.data); } catch (e) { console.error('[ws] handler', e); } });
+  const any = handlers.get('*');
+  if (any) any.forEach((fn) => { try { fn(msg); } catch (e) { console.error(e); } });
+}
+
+/**
+ * Deliver a message as if it came over the socket. Used by the REST polling
+ * fallback (layout.js) when the WebSocket can't connect.
+ */
+export function emitLocal(type, data) {
+  dispatch({ type, data });
+}
+
+/** True when some page code listens for this message type. */
+export function hasHandlers(type) {
+  return (handlers.get(type)?.size || 0) > 0;
 }
 
 /** Start the connection (idempotent). */

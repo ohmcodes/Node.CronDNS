@@ -130,6 +130,13 @@ export const config = Object.freeze({
   logMaxEvents: int(env.LOG_MAX_EVENTS, 0, 0),
   sessionIdleMinutes: int(env.SESSION_IDLE_MINUTES, 30, 1),
   logLevel: (env.LOG_LEVEL || 'info').toLowerCase(),
+  // Extra origins allowed to open the WebSocket (comma-separated, e.g. https://dns.example.com).
+  allowedOrigins: Object.freeze(
+    String(env.ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((o) => o.trim().toLowerCase().replace(/\/$/, ''))
+      .filter(Boolean),
+  ),
   hostProc: env.HOST_PROC || '/host/proc',
   hostSys: env.HOST_SYS || '/host/sys',
 });

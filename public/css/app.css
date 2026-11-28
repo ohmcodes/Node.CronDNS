@@ -230,6 +230,8 @@ input[type="file"]::file-selector-button {
 .ws-dot[data-state="open"] { background: var(--ok); box-shadow: 0 0 8px rgba(var(--ok-rgb), 0.8); }
 .ws-dot[data-state="connecting"] { background: var(--warn); box-shadow: 0 0 8px rgba(var(--warn-rgb), 0.8); }
 .ws-dot[data-state="closed"] { background: var(--err); box-shadow: 0 0 8px rgba(var(--err-rgb), 0.8); }
+.ws-dot[data-state="polling"] { background: var(--warn); box-shadow: none; outline: 2px solid rgba(var(--warn-rgb), 0.45); outline-offset: 2px; }
+.storage-warning { margin-bottom: 16px; }
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -877,3 +879,34 @@ a.sr-only:focus {
   z-index: 2000; padding: 8px 14px; border-radius: var(--radius-sm);
   background: var(--accent); color: var(--on-accent);
 }
+
+/* ---------- Jobs table: sorting, drag order, column visibility ---------- */
+.th-sort {
+  all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
+}
+.th-sort:hover, .th-sort.active { color: var(--accent-text); }
+.th-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.sort-ind { font-size: 0.7em; opacity: 0.55; }
+.th-sort.active .sort-ind { opacity: 1; }
+.col-order { width: 28px; padding-right: 0 !important; }
+.drag-handle {
+  all: unset; cursor: grab; color: var(--text-faint); font-size: 1rem; line-height: 1;
+  padding: 4px 2px; border-radius: 4px; letter-spacing: -2px;
+}
+.drag-handle:hover { color: var(--accent-text); }
+.drag-handle:focus-visible { outline: 2px solid var(--accent); }
+tr.dragging { opacity: 0.45; }
+tr.drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
+tr.drop-after td { box-shadow: inset 0 -2px 0 var(--accent); }
+.jobs-table.hide-health [data-col="health"], .jobs-table.hide-domain [data-col="domain"],
+.jobs-table.hide-subdomain [data-col="subdomain"], .jobs-table.hide-description [data-col="description"],
+.jobs-table.hide-command [data-col="command"], .jobs-table.hide-schedule [data-col="schedule"],
+.jobs-table.hide-enabled [data-col="enabled"], .jobs-table.hide-next [data-col="next"],
+.jobs-table.hide-last [data-col="last"] { display: none !important; }
+.columns-pop { width: 260px; }
+.columns-pop .col-checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.columns-pop select { width: 100%; }
+
+/* ---------- CSV export job picker ---------- */
+.job-picker { display: grid; gap: 4px; max-height: 240px; overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }

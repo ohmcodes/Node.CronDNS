@@ -45,16 +45,27 @@ export function unsignCookie(value, secret) {
 }
 
 // Reject cross-site WebSocket hijacking: when an Origin header is present its
-// host must match the Host header.
-function originOk(req) {
+// host must match the Host header. Behind a reverse proxy that rewrites Host
+// (TRUST_PROXY set), X-Forwarded-Host counts too, and ALLOWED_ORIGINS can list
+// extra origins (e.g. https://dns.example.com). Default ports are ignored, so
+// "example.com" and "example.com:443" match.
+const stripDefaultPort = (h) => String(h || '').trim().toLowerCase().replace(/:(80|443)$/, '');
+export function originOk(req, { trustProxy = config.trustProxy, allowedOrigins = config.allowedOrigins } = {}) {
   const origin = req.headers.origin;
   if (!origin) return true;
+  let host;
   try {
-    return new URL(origin).host === req.headers.host;
+    host = stripDefaultPort(new URL(origin).host);
   } catch {
     return false;
   }
+  if (allowedOrigins.includes(origin.toLowerCase().replace(/\/$/, ''))) return true;
+  const candidates = [req.headers.host];
+  if (trustProxy) candidates.push(...String(req.headers['x-forwarded-host'] || '').split(','));
+  return candidates.some((h) => h && stripDefaultPort(h) === host);
 }
+
+let lastOriginWarn = 0;
 
 function send(ws, type, data) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type, data }));
@@ -82,6 +93,15 @@ export function attachWebSocket(server, store) {
       return;
     }
     if (!originOk(req)) {
+      // Rate-limited so a reconnecting browser doesn't flood the log.
+      if (Date.now() - lastOriginWarn > 60000) {
+        lastOriginWarn = Date.now();
+        logger.warn(
+          `WebSocket refused: Origin ${req.headers.origin} does not match Host ${req.headers.host}. ` +
+            'Behind a reverse proxy set TRUST_PROXY=1 (and forward X-Forwarded-Host), or add the origin to ALLOWED_ORIGINS. ' +
+            'The dashboard falls back to polling meanwhile.',
+        );
+      }
       socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
       socket.destroy();
       return;

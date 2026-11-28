@@ -1,5 +1,6 @@
 // SQLite storage using the built-in node:sqlite module (no native npm deps).
 // Schema changes are applied as ordered migrations tracked by PRAGMA user_version.
+import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.js';
@@ -83,6 +84,14 @@ const MIGRATIONS = [
   `
   ALTER TABLE jobs ADD COLUMN dns_json TEXT;
   `,
+  // v3: manual row order (drag & drop in the jobs table) and per-user UI
+  // preferences (theme, page sizes, columns, sorting), so they survive a
+  // redeploy and a different browser.
+  `
+  ALTER TABLE jobs ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+  UPDATE jobs SET sort_order = id;
+  ALTER TABLE users ADD COLUMN prefs_json TEXT;
+  `,
 ];
 
 function migrate(db) {
@@ -107,7 +116,10 @@ export function openDb(file = path.join(config.dataDir, 'crondns.db')) {
   return db;
 }
 
-export const db = openDb();
+const DB_FILE = path.join(config.dataDir, 'crondns.db');
+/** Whether the database file was already there when this process started. */
+export const dbExisted = fs.existsSync(DB_FILE);
+export const db = openDb(DB_FILE);
 
 /** Run fn inside a transaction; rolls back on throw. fn must be synchronous. */
 export function transaction(fn) {

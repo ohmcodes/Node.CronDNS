@@ -28,6 +28,13 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Live next-run countdown | Done |
 | Enable / disable toggle | Done |
 | Run now | Done |
+| Run all enabled jobs | Done |
+| Sortable columns, drag-and-drop row order, column visibility | Done |
+| Page sizes 10/20/30/50/100 | Done |
+| Export selected jobs; import skip-or-replace existing | Done |
+| UI preferences saved per user on the server | Done |
+| Data persistence check (log + dashboard warning) | Done |
+| REST polling fallback when WebSockets are blocked | Done |
 | CSV export (secrets optional, 2FA-protected) and import with a dry-run preview | Done |
 | Structured mode (Namecheap DDNS URL built in code, XML reply checked) | Done |
 | Raw shell mode with `{{IP}}` placeholder, timeout and output cap (opt-in) | Done |

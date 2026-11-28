@@ -1,6 +1,9 @@
-// Theme state: dark/light mode + accent colour. Persists to localStorage (best effort).
+// Theme state: dark/light mode + accent colour. Saved as the user preference
+// "theme" on the server (prefs.js) and mirrored in localStorage for first paint.
 // public/js/theme-early.js applies the saved theme before first paint; this module
 // owns changes afterwards and fires a 'themechange' event on window.
+
+import { getPref, setPref } from './prefs.js';
 
 const KEY = 'crondns.theme';
 
@@ -22,9 +25,21 @@ function load() {
   return { ...DEFAULT };
 }
 
-function save(t) {
+function save(t, { remote = true } = {}) {
   try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* ignore */ }
+  if (remote) setPref('theme', { mode: t.mode, accent: t.accent });
 }
+
+// The server copy wins once preferences have loaded (another browser may have changed it).
+window.addEventListener('prefsloaded', () => {
+  const t = getPref('theme', null);
+  if (!t || typeof t !== 'object') return;
+  const next = { ...DEFAULT, ...t };
+  if (next.mode === current.mode && next.accent === current.accent) return;
+  current = next;
+  save(current, { remote: false });
+  apply();
+});
 
 let current = load();
 

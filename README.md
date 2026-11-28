@@ -75,6 +75,7 @@ All settings live in `.env`. See [.env.example](.env.example) for comments on ea
 | `ENCRYPTION_KEY` | auto | 64 hex chars, AES-256-GCM key for stored secrets. Auto-generated if empty |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
 | `TRUST_PROXY` | `false` | Set `true` behind a reverse proxy |
+| `ALLOWED_ORIGINS` | empty | Extra origins allowed to open the live WebSocket (e.g. `https://dns.example.com`), for proxies that rewrite `Host` |
 | `SESSION_IDLE_MINUTES` | `30` | Idle logout |
 | `SETUP_TOKEN` | random | Optional fixed first-run deploy token |
 | `IP_POLL_SECONDS` | `60` | Public IP check interval |

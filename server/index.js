@@ -11,7 +11,8 @@ import { startScheduler, stopScheduler } from '../functions/scheduler.js';
 import { startHealthMonitor, stopHealthMonitor } from '../functions/health.js';
 import { createApp } from './app.js';
 import { attachWebSocket } from '../routes/ws.js';
-import { getMeta } from '../routes/meta.js';
+import { getMeta, storage } from '../routes/meta.js';
+import { dbExisted, hasAdmin } from '../libs/db.js';
 import { verifyEncryptionKey } from '../libs/keyCheck.js';
 
 if (config.generatedSecrets.length) {
@@ -31,6 +32,23 @@ try {
 const { app, store } = createApp();
 const server = http.createServer(app);
 const ws = attachWebSocket(server, store);
+
+// Say plainly whether this start reuses existing data. "New, empty database"
+// after a redeploy means the data folder was not persisted.
+if (dbExisted && hasAdmin()) {
+  logger.info(`Using existing database in ${config.dataDir}; admin account and 2FA are already set up (no setup needed).`);
+} else if (dbExisted) {
+  logger.info(`Using existing database in ${config.dataDir}; setup has not been completed yet.`);
+} else {
+  logger.warn(
+    `New, empty database created in ${config.dataDir}. If CronDNS was already set up before, the data folder was not ` +
+      'persisted: check the /data mount (HOST_DATA_DIR) before running setup again.',
+  );
+}
+if (storage.warning) {
+  logger.warn(storage.warning);
+  logEvent({ type: 'system', level: 'warn', message: `Data is not persistent: ${storage.warning}` });
+}
 
 ensureSetupToken();
 startEventPruning();

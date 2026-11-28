@@ -4,8 +4,8 @@ import cronstrue from 'cronstrue';
 import { Cron } from 'croner';
 import { HttpError, badRequest } from '../libs/errors.js';
 import { validateCron, normalizeHost } from '../libs/validate.js';
-import { listJobs, getJob, getJobRow, createJob, updateJob, setJobEnabled, deleteJob } from '../functions/jobs.js';
-import { runJob } from '../functions/scheduler.js';
+import { listJobs, getJob, getJobRow, createJob, updateJob, setJobEnabled, deleteJob, reorderJobs } from '../functions/jobs.js';
+import { runJob, runAllJobs } from '../functions/scheduler.js';
 import { checkJob } from '../functions/health.js';
 import { getPreview, applyPreview } from '../functions/namecheapApi.js';
 import { requireStepUp } from '../functions/stepUp.js';
@@ -30,7 +30,24 @@ router.post('/jobs', (req, res) => {
   res.status(201).json(job);
 });
 
+// Run every enabled job now (trigger 'manual'). Returns a per-job summary.
+router.post('/jobs/run-all', async (req, res) => {
+  res.json(await runAllJobs('manual'));
+});
+
+// Manual order from drag & drop: { ids: [jobId, ...] } in the new order.
+router.put('/jobs/order', (req, res) => {
+  res.json(reorderJobs(req.body?.ids));
+});
+
 // ---- CSV export / import (functions/jobsCsv.js). Declared before /jobs/:id. ----
+
+// Optional job selection: ?ids=1,2,3 (GET) or { ids: [...] } (POST).
+function parseIds(v) {
+  const list = Array.isArray(v) ? v : typeof v === 'string' && v ? v.split(',') : [];
+  const ids = list.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  return ids.length ? ids : null;
+}
 
 function sendCsv(res, csv) {
   const stamp = new Date().toISOString().slice(0, 10);
@@ -42,14 +59,14 @@ function sendCsv(res, csv) {
 
 // Without secrets: a plain download link is enough.
 router.get('/jobs/export.csv', (req, res) => {
-  const { csv, count } = exportJobsCsv({ includeSecrets: false });
+  const { csv, count } = exportJobsCsv({ includeSecrets: false, ids: parseIds(req.query.ids) });
   logEvent({ type: 'job.update', message: `Exported ${count} job(s) to CSV (without passwords)`, data: { count, includeSecrets: false } });
   sendCsv(res, csv);
 });
 
 // With DDNS passwords and shell commands: needs a fresh 2FA code.
 router.post('/jobs/export.csv', requireStepUp('jobs export with secrets'), (req, res) => {
-  const { csv, count } = exportJobsCsv({ includeSecrets: true });
+  const { csv, count } = exportJobsCsv({ includeSecrets: true, ids: parseIds(req.body?.ids) });
   logEvent({
     type: 'job.update',
     level: 'warn',
@@ -73,8 +90,12 @@ router.post('/jobs/import/preview', csvBody, (req, res) => {
 });
 
 // Apply: creates/updates the valid rows; needs a fresh 2FA code (X-2FA-Code header).
+// ?onExisting=skip|replace decides what happens to jobs that already exist;
+// ?lines=2,5,7 limits the import to those CSV lines.
 router.post('/jobs/import', csvBody, requireStepUp('jobs CSV import'), (req, res) => {
-  const result = applyImport(csvText(req));
+  const onExisting = req.query.onExisting === 'skip' ? 'skip' : 'replace';
+  const lines = parseIds(req.query.lines);
+  const result = applyImport(csvText(req), { onExisting, lines });
   for (const row of result.rows) if (row.action === 'create' || row.action === 'update') {
     const job = listJobs().find((j) => j.domain === row.domain && j.subdomain === row.subdomain);
     if (job) checkJob(job.id).catch(() => {});

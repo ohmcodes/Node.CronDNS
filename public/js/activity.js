@@ -1,5 +1,6 @@
 // Activity screen: filtered, paged event log with live tail and export.
 import { createPager } from './pager.js';
+import { loadPrefs, getPref, setPref } from './prefs.js';
 import { get, errorMessage } from './api.js';
 import * as ws from './ws.js';
 import { initLayout, onSettings } from './layout.js';
@@ -201,7 +202,7 @@ f('type').addEventListener('change', () => { page = 1; load(); });
 f('level').addEventListener('change', () => { page = 1; load(); });
 f('jobId').addEventListener('change', () => { page = 1; load(); });
 liveToggle.addEventListener('change', () => {
-  try { localStorage.setItem('crondns.liveTail', liveToggle.checked ? '1' : '0'); } catch { /* ignore */ }
+  setPref('activity.liveTail', liveToggle.checked);
   if (liveToggle.checked && page !== 1) { page = 1; load(); }
 });
 window.addEventListener('popstate', () => { writeFilters(filtersFromUrl()); load(); });
@@ -209,7 +210,8 @@ window.addEventListener('popstate', () => { writeFilters(filtersFromUrl()); load
 onSettings(() => openSettings());
 
 (async function main() {
-  try { liveToggle.checked = localStorage.getItem('crondns.liveTail') !== '0'; } catch { liveToggle.checked = true; }
+  await loadPrefs();
+  liveToggle.checked = getPref('activity.liveTail', true) !== false;
   initLayout('activity');
   const initial = filtersFromUrl();
   try {

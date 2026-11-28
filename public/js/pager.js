@@ -6,18 +6,16 @@
 //   onChange({ page, pageSize }) fires when the user picks a page or page size.
 // Returns { update({ page, pageSize, total }), get state() }.
 import { html, raw } from './util.js';
+import { getPref, setPref } from './prefs.js';
 
+// Page size is a per-user preference (saved on the server, see prefs.js).
 function readSize(key, fallback, sizes) {
-  try {
-    const v = Number(localStorage.getItem(key));
-    return sizes.includes(v) ? v : fallback;
-  } catch {
-    return fallback;
-  }
+  const v = Number(getPref(key, fallback));
+  return sizes.includes(v) ? v : fallback;
 }
 
 function saveSize(key, v) {
-  try { localStorage.setItem(key, String(v)); } catch { /* storage blocked */ }
+  setPref(key, v);
 }
 
 /** Page numbers to show: always first/last, a window around the current page, '…' gaps. */
@@ -87,6 +85,18 @@ export function createPager(root, { pageSizes = [10, 25, 50, 100], pageSize, sto
     render();
     onChange?.({ page: state.page, pageSize: state.pageSize });
   });
+
+  // Server preferences arrived (e.g. first visit in this browser): apply the saved size.
+  if (storageKey) {
+    window.addEventListener('prefsloaded', () => {
+      const size = readSize(storageKey, state.pageSize, pageSizes);
+      if (size === state.pageSize) return;
+      state.pageSize = size;
+      state.page = 1;
+      render();
+      onChange?.({ page: state.page, pageSize: state.pageSize });
+    });
+  }
 
   render();
   return {

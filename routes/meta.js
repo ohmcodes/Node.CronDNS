@@ -5,7 +5,12 @@ import { config } from '../libs/config.js';
 import { badRequest } from '../libs/errors.js';
 import { isIPv4 } from '../libs/validate.js';
 import { getIpState, applyIp } from '../functions/ip.js';
-import { inDocker } from '../functions/metrics.js';
+import { inDocker, collectMetrics } from '../functions/metrics.js';
+import { dbExisted } from '../libs/db.js';
+import { storageStatus } from '../libs/storage.js';
+
+// Computed once at start: is the data folder a real, persistent mount?
+export const storage = storageStatus({ dataDir: config.dataDir, inDocker, dbExisted });
 
 const require = createRequire(import.meta.url);
 const pkg = require('../package.json');
@@ -19,6 +24,7 @@ export function getMeta() {
     inDocker,
     allowShell: config.allowShell,
     nodeVersion: process.version,
+    storage: { persistent: storage.persistent, mounted: storage.mounted, warning: storage.warning },
   };
 }
 
@@ -30,6 +36,16 @@ router.get('/meta', (req, res) => {
 
 router.get('/ip', (req, res) => {
   res.json(getIpState());
+});
+
+// Same payload as the WebSocket 'metrics' message; the dashboard polls this when
+// the WebSocket can't connect (e.g. a proxy without WebSocket support).
+let metricsCache = null;
+router.get('/metrics', async (req, res) => {
+  if (!metricsCache || Date.now() - metricsCache.at > 1500) {
+    metricsCache = { at: Date.now(), data: await collectMetrics() };
+  }
+  res.json(metricsCache.data);
 });
 
 if (config.isDev) {
