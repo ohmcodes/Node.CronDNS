@@ -43,11 +43,11 @@ Open `.env` in an editor. The defaults work. The settings you are most likely to
 
 **Step 2: Create the data folder.**
 
-The container runs as user id 1000 and must be able to write to `./data`. Do this **before** the first `docker compose up`: if Docker creates the folder itself it is owned by root on Linux, and the container crash-loops with `EACCES`.
+The container runs as user id 1000 and must be able to write to `./crondns-data` (or the folder you set as `HOST_DATA_DIR` in `.env`; the unusual name avoids clashing with other projects' `data` folders). Do this **before** the first `docker compose up`: if Docker creates the folder itself it is owned by root on Linux, and the container crash-loops with `EACCES`.
 
 ```bash
 # Linux
-mkdir -p data && sudo chown 1000:1000 data
+mkdir -p crondns-data && sudo chown -R 1000:1000 crondns-data
 ```
 
 ```powershell
@@ -109,7 +109,7 @@ DDNS updates use a per-domain Dynamic DNS password, not your account password.
 1. Log in to Namecheap and go to **Domain List**, then **Manage** next to your domain.
 2. Open the **Advanced DNS** tab.
 3. Scroll to **Dynamic DNS** and switch it **on**.
-4. Copy the **Dynamic DNS Password**. This is what you enter as the job's DDNS password.
+4. Copy the **Dynamic DNS Password**. In CronDNS add the domain with this password once, either in **Settings → Domains** or with **Add entry → Domain → + Add domain…**. Every job for that domain then uses it.
 5. The host you update must exist as an **A + Dynamic DNS record** (or a plain A record) for the update to take effect. CronDNS can create it for you (see section 6).
 
 ### 3.2 API access (needed only to create or delete subdomains)
@@ -118,8 +118,7 @@ DDNS updates use a per-domain Dynamic DNS password, not your account password.
 2. Copy the **API Key**.
 3. Under **Whitelisted IPs**, add the **public IP of the server running CronDNS**. It is shown in the CronDNS header. If your IP changes, you must update this whitelist too, or API calls fail with an IP error.
 4. In CronDNS open **Settings** and enter:
-   - **API user**: your Namecheap username (usually the same as Username)
-   - **Username**: your Namecheap username
+   - **Namecheap username**: the name you log in to Namecheap with (not your email). Namecheap's API asks for an "ApiUser" and a "UserName"; for a normal account both are this same name, so CronDNS asks once. Your Namecheap **password is not needed**: the API signs in with the username, the API key and the whitelisted IP.
    - **API key**: the key from step 2 (stored encrypted, never shown again)
    - **Client IP**: the whitelisted IP (defaults to the live IP)
    - **Sandbox**: tick this to test against `api.sandbox.namecheap.com`. The sandbox needs its own account at sandbox.namecheap.com.
@@ -131,7 +130,7 @@ Namecheap's `setHosts` call **replaces every DNS record on the domain** with the
 1. Calls `getHosts` to read every current record.
 2. Merges your change into that list.
 3. Shows you a **diff preview** (added, removed, unchanged) to confirm.
-4. Saves the old record set as a backup in `data/backups/`.
+4. Saves the old record set as a backup in `crondns-data/backups/`.
 5. Only then calls `setHosts`.
 
 A one-click restore is available for every backup.
@@ -150,23 +149,27 @@ The jobs table has one row per subdomain. With more than 10 jobs a pager appears
 | Schedule | The cron expression and a plain-English hint |
 | Enabled | Toggle the job on or off |
 | Next run | Live countdown |
-| Last result | Status, message, and whether DNS matches the live IP |
-| Actions | Run now, Edit, Delete, and a link to this job's activity |
+| Last result | Status, message, whether DNS matches the live IP, the outcome of the last **Create at Namecheap** (✓, *not applied* or **failed** with the reason), and **no DDNS password** when the job has nothing to sign in with |
+| Actions | Run now, **Create at Namecheap** (cloud icon, red after a failure: click it to retry), Edit, Delete, and a link to this job's activity |
 
 ## 5. Adding and editing jobs
 
-Click **Add job** and fill in:
+Click **Add entry** and fill in:
 
-- **Domain**: for example `example.com`
+- **Domain**: pick it from the list. The list holds the domains saved under **Settings → Domains**. For a new one choose **+ Add domain…**, type the domain and its Dynamic DNS password (section 3.1) and click **Save domain**; it is then selected.
 - **Subdomain (host)**: for example `home`, or `@` for the bare domain
 - **Description**: optional note
-- **DDNS password**: from section 3.1. It is stored encrypted and never sent back to the browser. When editing, leave it blank to keep the stored one.
+- **Dynamic DNS password**: comes from the domain, so there is nothing to type. Tick **Use a different Dynamic DNS password for this job only** only if this job really needs another one; it is stored encrypted on the job and wins over the domain's. Untick it later to go back to the domain's password.
 - **Schedule**: a 5-field cron expression. Presets are offered, and the form shows the next three run times. Examples:
   - `*/5 * * * *` every 5 minutes
   - `0 * * * *` every hour
   - `0 */6 * * *` every 6 hours
 - **Enabled**
-- **Also create this subdomain at Namecheap**: runs the API flow in section 6 (needs API access).
+- **Also create this subdomain at Namecheap**: runs the API flow in section 6 (needs API access). If that step fails (API not set up, IP not whitelisted, wrong key, …) the job is still saved and a **Namecheap step failed** box shows the reason with **Retry** and **Open settings**. The failure also stays on the job's row and in Activity, and the cloud button on the row retries it any time.
+
+### Domains and their Dynamic DNS passwords
+
+**Settings → Domains** lists every saved domain, when its password was last changed and how many jobs use it. Add one with **Domain** + **Dynamic DNS password** → **Add domain**. **Replace** stores a new password (for example after you regenerate it at Namecheap); all jobs of that domain pick it up on their next run. **Remove** deletes the saved password; jobs that relied on it fail until you add it again. Passwords are stored encrypted and are never shown again.
 
 ### Modes
 
@@ -219,7 +222,7 @@ These need API access (section 3.2).
 
 ## 7. Backups and restore
 
-Every `setHosts` (create, delete or restore) first saves the domain's previous records as JSON in `data/backups/`. In Settings, under **Backups**, pick a domain to list its backups and click **Restore** to put that record set back. Like every change written to Namecheap, a restore asks for your 2FA code. The restore itself saves a backup first, so it can be undone too.
+Every `setHosts` (create, delete or restore) first saves the domain's previous records as JSON in `crondns-data/backups/`. In Settings, under **Backups**, pick a domain to list its backups and click **Restore** to put that record set back. Like every change written to Namecheap, a restore asks for your 2FA code. The restore itself saves a backup first, so it can be undone too.
 
 ## 8. Activity screen
 
@@ -262,10 +265,10 @@ docker compose ps                      # status and health
 docker compose logs -f crondns         # follow logs
 docker compose pull && docker compose up -d --build   # update after git pull
 docker compose restart crondns
-docker compose down                    # stop (data stays in ./data)
+docker compose down                    # stop (data stays in ./crondns-data)
 ```
 
-**Back up** the `data/` folder (stop the container first for a clean copy):
+**Back up** the `crondns-data/` folder (stop the container first for a clean copy):
 
 ```bash
 # bash
@@ -281,20 +284,20 @@ Compress-Archive -Path data -DestinationPath "crondns-backup-$(Get-Date -Format 
 docker compose start crondns
 ```
 
-If you let CronDNS generate its keys, `data/secrets.json` is part of that backup. Without it, stored API keys and DDNS passwords cannot be decrypted.
+If you let CronDNS generate its keys, `crondns-data/secrets.json` is part of that backup. Without it, stored API keys and DDNS passwords cannot be decrypted.
 
 ### Security notes
 
-- **Keys:** unless `ENCRYPTION_KEY` and `SESSION_SECRET` are set in the environment, CronDNS generates them into `/data/secrets.json`, in the same folder as the encrypted data. Anyone with a copy of `data/` can then decrypt the stored API key and DDNS passwords. Set both in `.env` (or use Docker secrets) and keep them out of your `data/` backups.
+- **Keys:** unless `ENCRYPTION_KEY` and `SESSION_SECRET` are set in the environment, CronDNS generates them into `/data/secrets.json`, in the same folder as the encrypted data. Anyone with a copy of `crondns-data/` can then decrypt the stored API key and DDNS passwords. Set both in `.env` (or use Docker secrets) and keep them out of your `crondns-data/` backups.
 - **Shell mode:** a raw shell command runs inside the container and can read `/data` and the host's `/proc` (mounted read-only at `/host/proc`). Keep `ALLOW_SHELL_COMMANDS=false` unless you really need it.
-- **Data folder:** create `./data` before the first `docker compose up` and, on Linux, `sudo chown 1000:1000 data`, or the container crash-loops.
+- **Data folder:** create `./crondns-data` before the first `docker compose up` and, on Linux, `sudo chown -R 1000:1000 crondns-data`, or the container crash-loops.
 - **nginx on a non-443 port:** use `proxy_set_header Host $http_host;` (not `$host`, which drops the port) so WebSockets pass the same-origin check. The bundled `deploy/nginx.conf.example` does this.
 
 ## 12. Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| Container restarts, logs mention `EACCES` on `/data` | `sudo chown -R 1000:1000 data` |
+| Container restarts, logs say "cannot write to its data folder" or mention `EACCES` on `/data` | Docker created `./crondns-data` as root. Run `docker compose down`, then `mkdir -p crondns-data && sudo chown -R 1000:1000 crondns-data`, then `docker compose up -d`. |
 | Login seems to work but you land back on the login page | You are on plain `http://` with `COOKIE_SECURE=true`. Set it to `false`, or use HTTPS. |
 | Everyone gets rate-limited at once behind a proxy | Set `TRUST_PROXY=true` |
 | DDNS run fails with an auth error | Check the Dynamic DNS password (not your account password) and that Dynamic DNS is on for the domain |

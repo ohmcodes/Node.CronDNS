@@ -48,7 +48,7 @@ export function parseDdnsResponse(xml) {
 /** Perform the update. Resolves to { status, message, ip }. Never throws. */
 export async function runDdnsUpdate({ host, domain, password, ip, timeoutMs = 15000 }) {
   if (!isIPv4(ip)) return { status: 'error', message: 'No valid public IP available', ip: ip ?? null };
-  if (!password) return { status: 'error', message: 'No DDNS password stored for this job', ip };
+  if (!password) return { status: 'error', message: 'No Dynamic DNS password for this job or its domain (add it under Settings → Domains)', ip };
   try {
     const res = await fetch(buildDdnsUrl({ host, domain, password, ip }), {
       signal: AbortSignal.timeout(timeoutMs),

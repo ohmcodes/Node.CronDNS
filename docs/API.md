@@ -50,7 +50,9 @@ Job object:
   "mode": "structured",            // "structured" | "shell"
   "command": "curl \"https://dynamicdns.park-your-domain.com/update?host=home&domain=example.com&password=********&ip=<live-ip>\"",
   "rawCommand": null,              // shell mode: the raw string (shown to the logged-in admin)
-  "hasPassword": true,
+  "hasPassword": false,             // true when the job has its own password
+  "passwordSource": "domain",       // "job" | "domain" (saved for the domain) | null (none: runs fail)
+  "dns": { "status": "error", "message": "...", "at": "..." },  // last create-at-Namecheap outcome: ok|pending|error, or null
   "schedule": "*/5 * * * *", "enabled": true,
   "nextRun": "2026-11-27T10:05:00.000Z",   // null when disabled
   "lastRun": { "at": "...", "status": "ok", "message": "...", "ip": "1.2.3.4", "trigger": "schedule" },  // or null
@@ -59,7 +61,8 @@ Job object:
 ```
 - `GET /api/jobs` → `Job[]`
 - `POST /api/jobs` `{ domain, subdomain, description, mode, password?, rawCommand?, schedule, enabled }` → `Job`. `domain` must be the registered domain (SLD + TLD, e.g. `example.com`; `sub.example.com` → 400). `subdomain` may contain `_` labels (e.g. `_dmarc`). Shell mode is rejected with 403 unless `ALLOW_SHELL_COMMANDS=true`.
-- `PUT /api/jobs/:id` takes the same body. An empty or missing `password` keeps the stored one. Returns `Job`.
+- `password` is optional when a password is saved for the domain (see Settings below). `rememberPassword: true` saves the given password for the whole domain instead of on the job.
+- `PUT /api/jobs/:id` takes the same body. An empty or missing `password` keeps the stored one; `useDomainPassword: true` drops the job's own password so it uses the domain's. Returns `Job`.
 - `PATCH /api/jobs/:id/enabled` `{ enabled }` → `Job`
 - `POST /api/jobs/:id/run` → `{ status: "ok"|"error", message, ip }`. Runs immediately with trigger `manual`.
 - **Step-up 2FA:** job delete, DNS apply and DNS restore need a fresh code in the body as `totp` (6-digit TOTP or a recovery code), even when logged in. No code gives 403 `STEP_UP_REQUIRED`; a wrong or already-used code gives 403 `STEP_UP_FAILED` and counts toward the login lockout (429 `LOCKED`).
@@ -74,9 +77,11 @@ Columns: `domain, subdomain, description, mode, schedule, enabled, ddns_password
 - `GET /api/cron/describe?expr=*/5 * * * *` → `{ valid, description, next: [iso, iso, iso] }`
 
 ## Namecheap DNS (getHosts/setHosts)
-- `GET /api/settings` → `{ namecheap: { apiUser, username, clientIp, sandbox, hasApiKey }, allowShell }`
-- `PUT /api/settings` `{ namecheap: { apiUser, username, apiKey?, clientIp, sandbox } }` → same shape as GET. An empty `apiKey` keeps the stored one.
-- `POST /api/dns/preview` `{ domain, host, action: "add"|"remove", ip?, ttl? }` → `{ previewId, domain, before: Host[], after: Host[], added: Host[], removed: Host[] }`. `Host` is `{ name, type, address, ttl, mxPref? }`. The preview expires after 5 minutes.
+- `GET /api/settings` → `{ namecheap: { apiUser, username, clientIp, sandbox, hasApiKey }, ddnsPasswords: [{ domain, updatedAt, jobs }], allowShell }`. `jobs` counts the structured jobs that rely on the saved password.
+- `PUT /api/settings` `{ namecheap: { username, apiKey?, clientIp, sandbox } }` → same shape as GET. `apiUser` defaults to `username` (both are the Namecheap login name for a normal account). An empty `apiKey` keeps the stored one. A username containing `@` is rejected (400).
+- `PUT /api/settings/ddns-passwords/:domain` `{ password }` saves or replaces the domain's Dynamic DNS password (encrypted, write-only) → same shape as GET.
+- `DELETE /api/settings/ddns-passwords/:domain` removes it → same shape as GET (404 if none).
+- `POST /api/dns/preview` `{ domain, host, action: "add"|"remove", ip?, ttl?, jobId? }`. With `jobId` (must match domain + host), the outcome is stored on the job as `dns` (`pending` after the preview, `ok`/`error` after apply) and a failure is logged as a `dns.sethosts` error event. Namecheap error messages end with a plain next step (whitelist the IP, check the key, …). → `{ previewId, domain, before: Host[], after: Host[], added: Host[], removed: Host[] }`. `Host` is `{ name, type, address, ttl, mxPref? }`. The preview expires after 5 minutes.
 - `POST /api/dns/apply` `{ previewId, totp }` → `{ ok: true, backupFile }`
 - `GET /api/dns/backups?domain=` → `[{ file, domain, at, count }]`
 - `POST /api/dns/restore` `{ file, totp }` → `{ ok: true, backupFile }`. The restore itself saves a backup first.

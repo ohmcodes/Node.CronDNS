@@ -9,6 +9,7 @@ import { logger } from '../libs/logger.js';
 import { config } from '../libs/config.js';
 import { fqdn } from '../libs/validate.js';
 import { runDdnsUpdate } from './ddns.js';
+import { getDomainPassword } from './ddnsPasswords.js';
 import { runShell } from './shellRunner.js';
 import { currentIp, pollIp } from './ip.js';
 
@@ -104,12 +105,14 @@ export async function runJob(jobId, trigger = 'manual') {
         ? await runShell(raw, ip, { allow: config.allowShell })
         : { status: 'error', message: 'Shell command could not be decrypted', ip };
     } else {
+      // The job's own password wins; otherwise the one saved for its domain.
       let password = null;
       try {
-        password = decrypt(row.password_enc);
+        password = row.password_enc ? decrypt(row.password_enc) : null;
       } catch {
         password = null;
       }
+      if (!password) password = getDomainPassword(row.domain);
       result = await runDdnsUpdate({ host: row.subdomain, domain: row.domain, password, ip });
     }
 

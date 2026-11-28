@@ -10,6 +10,7 @@ import { bus, logEvent } from '../libs/events.js';
 import { maskedCommand } from './ddns.js';
 import { splitDomain } from './namecheapApi.js';
 import { nextRunFor, scheduleJob, unscheduleJob } from './scheduler.js';
+import { hasDomainPassword, setDomainPassword } from './ddnsPasswords.js';
 
 function parseJson(s) {
   try {
@@ -38,6 +39,9 @@ export function toJobDto(row) {
     command: row.mode === 'shell' ? rawCommand ?? '' : maskedCommand({ host: row.subdomain, domain: row.domain }),
     rawCommand,
     hasPassword: !!row.password_enc,
+    // 'job' = its own password, 'domain' = the saved password for the domain
+    // (Settings → Dynamic DNS passwords), null = none (runs will fail).
+    passwordSource: row.mode !== 'structured' ? null : row.password_enc ? 'job' : hasDomainPassword(row.domain) ? 'domain' : null,
     schedule: row.schedule,
     enabled: !!row.enabled,
     nextRun: row.enabled ? nextRunFor(row.id) : null,
@@ -45,6 +49,8 @@ export function toJobDto(row) {
       ? { at: row.last_run_at, status: row.last_status, message: row.last_message, ip: row.last_ip, trigger: row.last_trigger }
       : null,
     health,
+    // Last "create at Namecheap" outcome: { status: 'ok'|'pending'|'error', message, at } or null.
+    dns: parseJson(row.dns_json),
   };
 }
 
@@ -85,12 +91,24 @@ export function validateBody(body, existing = null) {
 
   let passwordEnc = existing?.password_enc ?? null;
   let rawEnc = existing?.raw_command_enc ?? null;
+  // rememberPassword: save the typed password for the whole domain instead of on
+  // this job, so every subdomain of the domain shares it (see ddnsPasswords.js).
+  let domainPassword = null;
   if (mode === 'structured') {
     if (typeof b.password === 'string' && b.password.length > 0) {
       if (b.password.length > 256) throw badRequest('Password too long');
-      passwordEnc = encrypt(b.password);
+      if (b.rememberPassword === true) {
+        domainPassword = b.password;
+        passwordEnc = null;
+      } else {
+        passwordEnc = encrypt(b.password);
+      }
     }
-    if (!passwordEnc) throw badRequest('DDNS password is required');
+    // useDomainPassword: drop the job's own password and use the domain's saved one.
+    if (b.useDomainPassword === true && !b.password && hasDomainPassword(domain)) passwordEnc = null;
+    if (!passwordEnc && !domainPassword && !hasDomainPassword(domain)) {
+      throw badRequest(`No Dynamic DNS password for ${domain}: add the domain under Settings → Domains, or give this job its own password`);
+    }
     rawEnc = null;
   } else {
     const raw = typeof b.rawCommand === 'string' ? b.rawCommand.trim() : '';
@@ -102,11 +120,12 @@ export function validateBody(body, existing = null) {
     if (!rawEnc) throw badRequest('rawCommand is required for shell mode');
     passwordEnc = null;
   }
-  return { domain, subdomain, description, mode, passwordEnc, rawEnc, schedule: cron.expr, enabled: enabled ? 1 : 0 };
+  return { domain, subdomain, description, mode, passwordEnc, rawEnc, domainPassword, schedule: cron.expr, enabled: enabled ? 1 : 0 };
 }
 
 export function createJob(body) {
   const v = validateBody(body);
+  if (v.domainPassword) saveDomainPasswordFor(v.domain, v.domainPassword);
   const now = new Date().toISOString();
   const res = db
     .prepare(
@@ -129,6 +148,7 @@ export function createJob(body) {
 export function updateJob(id, body) {
   const existing = getJobRow(id);
   const v = validateBody(body, existing);
+  if (v.domainPassword) saveDomainPasswordFor(v.domain, v.domainPassword);
   db.prepare(
     `UPDATE jobs SET domain = ?, subdomain = ?, description = ?, mode = ?, password_enc = ?, raw_command_enc = ?,
        schedule = ?, enabled = ?, updated_at = ?,
@@ -163,6 +183,16 @@ export function updateJob(id, body) {
   });
   bus.emit('jobs.changed');
   return toJobDto(row);
+}
+
+function saveDomainPasswordFor(domain, password) {
+  const had = hasDomainPassword(domain);
+  setDomainPassword(domain, password);
+  logEvent({
+    type: 'system',
+    message: `${had ? 'Replaced' : 'Saved'} the Dynamic DNS password for ${domain}`,
+    data: { domain },
+  });
 }
 
 export function setJobEnabled(id, enabled) {

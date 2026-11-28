@@ -17,6 +17,23 @@ function healthTip(job) {
   return lines.join('\n');
 }
 
+// Outcome of the last "create at Namecheap" for this job (job.dns), if any.
+function namecheapBadge(job) {
+  const d = job.dns;
+  if (!d || !d.status) return '';
+  const when = d.at ? ` (${formatDateTime(d.at)})` : '';
+  if (d.status === 'ok') return html`<span class="badge muted" title="${d.message || ''}${when}">Namecheap ✓</span>`;
+  if (d.status === 'pending') return html`<span class="badge warn" title="${d.message || ''}${when}">Namecheap: not applied</span>`;
+  return html`<span class="badge error" title="${d.message || ''}${when}">Namecheap failed</span>
+    <span class="sub error-text nc-error" title="${d.message || ''}">${d.message || ''}</span>`;
+}
+
+// Why a structured job can't run: no password on the job and none saved for its domain.
+function passwordWarning(job) {
+  if (job.mode !== 'structured' || job.passwordSource) return '';
+  return html`<span class="badge error" title="Edit the job, or save a password for ${job.domain} in Settings → Domains">no DDNS password</span>`;
+}
+
 function lastResultCell(job, liveIp) {
   const lr = job.lastRun;
   const resolved = job.health && job.health.resolvedIp;
@@ -28,16 +45,17 @@ function lastResultCell(job, liveIp) {
   } else if (resolved) {
     match = html`<span class="match">DNS ${resolved}</span>`;
   }
-  if (!lr) return html`<div class="last-result"><span class="badge muted">never run</span>${raw(match)}</div>`;
+  const extra = raw(namecheapBadge(job) + passwordWarning(job));
+  if (!lr) return html`<div class="last-result"><span class="badge muted">never run</span>${raw(match)}${extra}</div>`;
   const ok = lr.status === 'ok';
   return html`<div class="last-result">
       <span class="badge ${ok ? 'ok' : 'error'}" title="${lr.message || ''}">${ok ? 'ok' : 'error'}</span>
       <span class="sub" title="${formatDateTime(lr.at)}">${timeAgo(lr.at)} · ${lr.trigger || ''}</span>
-      ${raw(match)}
+      ${raw(match)}${extra}
     </div>`;
 }
 
-export function createJobsTable(root, { onEdit, onDelete, getLiveIp, pagerRoot }) {
+export function createJobsTable(root, { onEdit, onDelete, onNamecheap, getLiveIp, pagerRoot }) {
   let jobs = [];
   let page = 1;
   // Client-side paging: the server returns every job (a personal install has few).
@@ -131,6 +149,7 @@ export function createJobsTable(root, { onEdit, onDelete, getLiveIp, pagerRoot }
         <td data-label="Actions" class="col-actions">
           <div class="row-actions">
             <button type="button" class="icon-btn sm" data-act="run" ${raw(isRunning ? 'disabled' : '')} aria-label="Run ${fqdn(job.subdomain, job.domain)} now" title="Run now">${raw(isRunning ? '<span class="spinner" aria-hidden="true"></span>' : icons.play)}</button>
+            <button type="button" class="icon-btn sm ${job.dns && job.dns.status === 'error' ? 'attention' : ''}" data-act="namecheap" aria-label="Create ${fqdn(job.subdomain, job.domain)} at Namecheap" title="${job.dns && job.dns.status !== 'ok' ? 'Retry: create' : 'Create'} at Namecheap (A record → live IP)">${raw(icons.cloud)}</button>
             <button type="button" class="icon-btn sm" data-act="edit" aria-label="Edit ${fqdn(job.subdomain, job.domain)}" title="Edit">${raw(icons.edit)}</button>
             <button type="button" class="icon-btn sm danger" data-act="delete" aria-label="Delete ${fqdn(job.subdomain, job.domain)}" title="Delete">${raw(icons.trash)}</button>
             <a class="icon-btn sm" href="/activity?jobId=${encodeURIComponent(job.id)}" aria-label="Logs for ${fqdn(job.subdomain, job.domain)}" title="Logs">${raw(icons.logs)}</a>
@@ -201,6 +220,8 @@ export function createJobsTable(root, { onEdit, onDelete, getLiveIp, pagerRoot }
         running.delete(job.id);
         render();
       }
+    } else if (act === 'namecheap') {
+      if (onNamecheap) onNamecheap(job);
     } else if (act === 'edit') {
       onEdit(job);
     } else if (act === 'delete') {

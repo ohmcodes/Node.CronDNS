@@ -1,5 +1,5 @@
 // Settings modal: Namecheap API credentials + DNS backups (restore).
-import { get, put, post, errorMessage } from './api.js';
+import { get, put, post, del, errorMessage } from './api.js';
 import { openModal, confirmModal, totpField } from './modal.js';
 import { el, html, raw, busy, formatDateTime } from './util.js';
 import { toast } from './toast.js';
@@ -46,16 +46,19 @@ export async function openSettings() {
   const form = el('form', { class: 'form-grid', novalidate: true });
   form.innerHTML = html`
     <h3 class="section-title label">Namecheap API</h3>
-    <div class="callout">Enable API access in Namecheap → Profile → Tools → API Access, and whitelist the client IP below. Used for creating/removing subdomains (getHosts/setHosts).</div>
-    <div class="field-row">
-      <div class="field">
-        <label class="label" for="${id('apiUser')}">API user</label>
-        <input id="${id('apiUser')}" name="apiUser" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="field">
-        <label class="label" for="${id('username')}">Username</label>
-        <input id="${id('username')}" name="username" autocomplete="off" spellcheck="false">
-      </div>
+    <div class="callout">
+      Only needed to create or remove subdomains at Namecheap. Scheduled Dynamic DNS updates work without it.
+      <ol class="help-steps">
+        <li>In Namecheap go to <b>Profile → Tools → API Access</b> and turn it on (Namecheap requires some account history or balance for this).</li>
+        <li>Copy the <b>API key</b> shown there.</li>
+        <li>Under <b>Whitelisted IPs</b>, add this server's public IP (the <b>Client IP</b> below).</li>
+      </ol>
+      Your Namecheap <b>password is not needed</b>: the API signs in with your username + API key from a whitelisted IP.
+    </div>
+    <div class="field">
+      <label class="label" for="${id('username')}">Namecheap username</label>
+      <input id="${id('username')}" name="username" autocomplete="off" spellcheck="false" placeholder="the name you log in with">
+      <p class="hint">Your Namecheap login name (not your email). Namecheap calls it both "ApiUser" and "UserName"; CronDNS uses it for both.</p>
     </div>
     <div class="field">
       <label class="label" for="${id('apiKey')}">API key <span class="stored-indicator" data-role="stored"></span></label>
@@ -76,6 +79,23 @@ export async function openSettings() {
     </label>
     <div class="callout err hidden" role="alert" data-role="error"></div>
     <hr class="plain-hr">
+    <h3 class="section-title label">Domains</h3>
+    <p class="hint">Namecheap gives each domain one Dynamic DNS password (Domain List → Manage → Advanced DNS → Dynamic DNS). Add each domain with its password here (or from <b>Add entry → + Add domain…</b>); the domain then appears in the job form's Domain list and every job for it uses that password. A password typed on a job itself takes priority. Stored encrypted and never shown again.</p>
+    <div data-role="ddns-list" class="ddns-pw-list"></div>
+    <div class="field-row">
+      <div class="field">
+        <label class="label" for="${id('ddnsDomain')}">Domain</label>
+        <input id="${id('ddnsDomain')}" name="ddnsDomain" autocomplete="off" spellcheck="false" placeholder="example.com">
+      </div>
+      <div class="field">
+        <label class="label" for="${id('ddnsPw')}">Dynamic DNS password</label>
+        <div class="input-with-btn">
+          <input id="${id('ddnsPw')}" name="ddnsPw" type="password" autocomplete="new-password" spellcheck="false">
+          <button type="button" class="btn btn-sm btn-primary" data-role="ddns-save">Add domain</button>
+        </div>
+      </div>
+    </div>
+    <hr class="plain-hr">
     <div class="actions-row">
       <h3 class="section-title label">DNS backups</h3>
       <button type="button" class="btn btn-sm" data-role="reload-backups">Refresh</button>
@@ -95,14 +115,81 @@ export async function openSettings() {
 
   const fill = (s) => {
     const nc = (s && s.namecheap) || {};
-    f('apiUser').value = nc.apiUser || '';
-    f('username').value = nc.username || '';
+    f('username').value = nc.username || nc.apiUser || '';
     f('clientIp').value = nc.clientIp || '';
     f('sandbox').checked = !!nc.sandbox;
     f('apiKey').value = '';
     f('apiKey').placeholder = nc.hasApiKey ? 'stored — leave empty to keep' : 'not set';
     stored.innerHTML = nc.hasApiKey ? '<span class="badge ok">stored</span>' : '<span class="badge warn">not set</span>';
+    renderDdns(s && s.ddnsPasswords);
   };
+
+  const ddnsList = form.querySelector('[data-role="ddns-list"]');
+  function renderDdns(list) {
+    if (!list) return;
+    if (!list.length) {
+      ddnsList.innerHTML = html`<p class="dim">No saved passwords yet.</p>`;
+      return;
+    }
+    ddnsList.innerHTML = list.map((p) => html`
+      <div class="ddns-pw-item">
+        <div>
+          <div class="mono">${p.domain} <span class="badge ok">saved</span></div>
+          <div class="hint">${p.updatedAt ? `updated ${formatDateTime(p.updatedAt)} · ` : ''}used by ${p.jobs} job${p.jobs === 1 ? '' : 's'}</div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn btn-sm" data-ddns-replace="${p.domain}">Replace</button>
+          <button type="button" class="btn btn-sm btn-danger" data-ddns-remove="${p.domain}" data-jobs="${p.jobs}">Remove</button>
+        </div>
+      </div>`).join('');
+  }
+
+  const ddnsSaveBtn = form.querySelector('[data-role="ddns-save"]');
+  const saveDdns = async () => {
+    const domain = f('ddnsDomain').value.trim().toLowerCase();
+    const password = f('ddnsPw').value;
+    if (!domain || !password) { toast('Enter the domain and its Dynamic DNS password.', { type: 'warn' }); return; }
+    const restore = busy(ddnsSaveBtn, 'Saving…');
+    try {
+      fill(await put(`/api/settings/ddns-passwords/${encodeURIComponent(domain)}`, { password }));
+      f('ddnsDomain').value = '';
+      f('ddnsPw').value = '';
+      toast(`Saved the Dynamic DNS password for ${domain}`, { type: 'ok' });
+    } catch (err) {
+      toast(`Could not save: ${errorMessage(err)}`, { type: 'error' });
+    } finally {
+      restore();
+    }
+  };
+  ddnsSaveBtn.addEventListener('click', saveDdns);
+  f('ddnsPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveDdns(); } });
+
+  ddnsList.addEventListener('click', async (e) => {
+    const replaceBtn = e.target.closest('[data-ddns-replace]');
+    if (replaceBtn) {
+      f('ddnsDomain').value = replaceBtn.dataset.ddnsReplace;
+      f('ddnsPw').value = '';
+      f('ddnsPw').focus();
+      return;
+    }
+    const rm = e.target.closest('[data-ddns-remove]');
+    if (!rm) return;
+    const domain = rm.dataset.ddnsRemove;
+    const n = Number(rm.dataset.jobs) || 0;
+    const ok = await confirmModal({
+      title: 'Remove saved password',
+      message: `Remove the saved Dynamic DNS password for ${domain}?${n ? ` ${n} job${n === 1 ? ' relies' : 's rely'} on it and will fail until you save it again or give each job its own password.` : ''}`,
+      confirmLabel: 'Remove',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      fill(await del(`/api/settings/ddns-passwords/${encodeURIComponent(domain)}`));
+      toast(`Removed the saved password for ${domain}`, { type: 'ok' });
+    } catch (err) {
+      toast(`Could not remove: ${errorMessage(err)}`, { type: 'error' });
+    }
+  });
 
   const loadBackups = async () => {
     backupsEl.innerHTML = '<p class="dim">Loading…</p>';
@@ -158,9 +245,15 @@ export async function openSettings() {
         variant: 'primary',
         onClick: async ({ button }) => {
           errorBox.classList.add('hidden');
+          const username = f('username').value.trim();
+          if (username.includes('@')) {
+            errorBox.textContent = 'Use your Namecheap username, not your email address.';
+            errorBox.classList.remove('hidden');
+            return;
+          }
           const namecheap = {
-            apiUser: f('apiUser').value.trim(),
-            username: f('username').value.trim(),
+            apiUser: username,
+            username,
             clientIp: f('clientIp').value.trim(),
             sandbox: f('sandbox').checked,
           };

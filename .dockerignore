@@ -12,6 +12,7 @@ npm-debug.log*
 
 # Runtime data and secrets never go into the image
 data
+crondns-data
 .env
 .env.*
 !.env.example

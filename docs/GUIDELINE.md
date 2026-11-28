@@ -156,7 +156,7 @@ Each section follows the same pattern: **Decision**, **Why**, **Guardrails** (wh
 - **API IP whitelist.** Namecheap API calls fail when the server's public IP changes and is not whitelisted. Show that error clearly; do not retry in a loop.
 - **Time zones.** Cron runs in `TZ`. Store and send timestamps in UTC ISO 8601; convert only in the browser.
 - **Read-only root filesystem.** Only `/data` and `/tmp` are writable in the container. Anything that writes elsewhere (npm cache, temp files) must use `/tmp`. The Dockerfile sets `NPM_CONFIG_CACHE=/tmp/.npm` for this reason.
-- **uid 1000.** The bind-mounted `./data` must be writable by uid 1000 on Linux hosts. Do not "fix" permission errors by running as root.
+- **uid 1000.** The bind-mounted `./crondns-data` (`HOST_DATA_DIR`) must be writable by uid 1000 on Linux hosts. Do not "fix" permission errors by running as root.
 - **Event growth.** The events table is pruned hourly by `LOG_RETENTION` (age) and `LOG_MAX_EVENTS` (count), see `libs/retention.js`. Any new high-frequency event must respect that, and metrics are never stored as events.
 - **API contract.** `docs/API.md` is the contract between backend and frontend. Change both sides and the doc in the same commit.
 - **Thin server.** `server/index.js` stays a bootstrap. New logic goes in `functions/` or `libs/`.
@@ -170,3 +170,13 @@ Each section follows the same pattern: **Decision**, **Why**, **Guardrails** (wh
 - **One set of rules.** Each row goes through `validateBody()`, the same function the create/edit API uses. An import can't create a job the form would refuse (bad cron, subdomain as domain, shell mode while it's disabled).
 - **Secrets stay out by default.** `raw_command` counts as a secret because people paste the DDNS password into it. Exporting secrets and importing both need step-up 2FA.
 - **Round-trip safe.** `libs/csv.js` quotes every cell and neutralises spreadsheet formulas with a leading `'`, and `csvValue()` removes it on import, so export → edit → import doesn't corrupt passwords that start with `-` or `=`.
+
+## 12. Domains own the Dynamic DNS password; jobs only override it
+
+Namecheap issues one Dynamic DNS password per **domain**, so `functions/ddnsPasswords.js` stores it per domain (settings key `ddnsPasswords`, encrypted). A job's own `password_enc` is an optional override and wins when set; the scheduler falls back to the domain's password. `passwordSource` in the Job DTO tells the UI which one is used, so the table can flag a job that has none.
+
+The job form's domain field is a dropdown of saved domains on purpose: it stops typos (a typo'd domain would silently fail every run) and makes "add the password once" the normal path.
+
+## 13. A Namecheap step that fails must stay visible
+
+A toast disappears, so the outcome of "create at Namecheap" is written to `jobs.dns_json` by `setJobDnsStatus()` (preview → `pending`, apply → `ok`/`error`) and failures are logged as `dns.sethosts` events. The table shows it and the cloud button reruns the same preview → diff → apply flow. `apiErrorHint()` adds a plain next step to the common Namecheap errors (IP not whitelisted, bad key, wrong username).

@@ -89,8 +89,9 @@ export async function showDiffModal(preview, { title, confirmLabel = 'Apply to N
 }
 
 /** POST /api/dns/preview and return the preview, or throw. */
-export function requestPreview({ domain, host, action, ip, ttl }) {
+export function requestPreview({ domain, host, action, ip, ttl, jobId }) {
   const body = { domain, host, action };
+  if (jobId) body.jobId = jobId; // the job records the outcome (table badge + retry)
   if (ip) body.ip = ip;
   if (ttl) body.ttl = ttl;
   return post('/api/dns/preview', body);

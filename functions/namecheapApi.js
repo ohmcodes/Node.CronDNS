@@ -8,11 +8,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { XMLParser } from 'fast-xml-parser';
 import { config } from '../libs/config.js';
-import { getSetting, setSetting } from '../libs/db.js';
+import { db, getSetting, setSetting } from '../libs/db.js';
 import { encrypt, decrypt, randomToken } from '../libs/crypto.js';
 import { HttpError, badRequest } from '../libs/errors.js';
 import { isDomain, isHost, isIPv4, normalizeDomain, normalizeHost } from '../libs/validate.js';
-import { logEvent } from '../libs/events.js';
+import { bus, logEvent } from '../libs/events.js';
 import { currentIp } from './ip.js';
 
 export const ENDPOINTS = {
@@ -66,14 +66,19 @@ export function getNamecheapSettings() {
   };
 }
 
+// Namecheap's API takes two names, ApiUser and UserName. For a normal account
+// both are simply your Namecheap login name (they only differ for resellers
+// acting on a client's account), so the UI asks for one "Namecheap username"
+// and we use it for both. Your Namecheap *password* is never needed: the API
+// authenticates with the API key plus the whitelisted client IP.
 export function saveNamecheapSettings(input = {}) {
   const prev = getSetting('namecheap', {}) || {};
   const str = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
-  const apiUser = str(input.apiUser);
-  const username = str(input.username) || apiUser;
+  const username = str(input.username) || str(input.apiUser);
+  const apiUser = str(input.apiUser) || username;
   const clientIp = str(input.clientIp, 15);
+  if (username && !/^[A-Za-z0-9._-]{1,64}$/.test(username)) throw badRequest('Invalid Namecheap username (letters, digits, . _ - only; not your email address)');
   if (apiUser && !/^[A-Za-z0-9._-]{1,64}$/.test(apiUser)) throw badRequest('Invalid API user');
-  if (username && !/^[A-Za-z0-9._-]{1,64}$/.test(username)) throw badRequest('Invalid username');
   if (clientIp && !isIPv4(clientIp)) throw badRequest('Client IP must be an IPv4 address (or empty to use the live IP)');
   const next = {
     apiUser,
@@ -100,10 +105,13 @@ function credentials() {
     apiKey = null;
   }
   const clientIp = s.clientIp || currentIp();
-  if (!s.apiUser || !apiKey) throw new HttpError(400, 'Namecheap API is not configured (Settings)', 'NAMECHEAP_NOT_CONFIGURED');
+  const apiUser = s.apiUser || s.username;
+  if (!apiUser || !apiKey) {
+    throw new HttpError(400, 'Namecheap API is not set up yet. Open Settings and enter your Namecheap username and API key.', 'NAMECHEAP_NOT_CONFIGURED');
+  }
   if (!isIPv4(clientIp)) throw new HttpError(400, 'No client IP available for the Namecheap API', 'NAMECHEAP_NOT_CONFIGURED');
   const sandbox = typeof s.sandbox === 'boolean' ? s.sandbox : config.namecheapSandbox;
-  return { apiUser: s.apiUser, username: s.username || s.apiUser, apiKey, clientIp, endpoint: sandbox ? ENDPOINTS.sandbox : ENDPOINTS.production };
+  return { apiUser, username: s.username || apiUser, apiKey, clientIp, endpoint: sandbox ? ENDPOINTS.sandbox : ENDPOINTS.production };
 }
 
 // ---------------------------------------------------------------- XML API
@@ -115,6 +123,24 @@ const parser = new XMLParser({
   parseTagValue: false,
   isArray: (name) => name === 'host' || name === 'Error' || name === 'Warning',
 });
+
+/** A plain-language next step for the Namecheap errors people actually hit. */
+export function apiErrorHint(text) {
+  const t = String(text);
+  if (/request ip|client ?ip|whitelist/i.test(t)) {
+    return ' → Add this server\'s public IP to the whitelist in Namecheap → Profile → Tools → API Access, and make sure Settings → Client IP matches it.';
+  }
+  if (/api ?key|api access/i.test(t)) {
+    return ' → Check the API key in Settings, and that API access is turned on in Namecheap → Profile → Tools → API Access.';
+  }
+  if (/user ?name|apiuser|api user/i.test(t)) {
+    return ' → Settings → Namecheap username must be your Namecheap login name (not your email).';
+  }
+  if (/domain.*(not found|not associated|invalid)/i.test(t)) {
+    return ' → The domain must be in this Namecheap account (and in the sandbox account when Sandbox is on).';
+  }
+  return '';
+}
 
 /** Parse an ApiResponse document; throws HttpError(502) on Status="ERROR". */
 export function parseApiResponse(xml) {
@@ -128,7 +154,8 @@ export function parseApiResponse(xml) {
   if (!r) throw new HttpError(502, 'Unexpected response from Namecheap API', 'NAMECHEAP');
   if (String(r.Status).toUpperCase() !== 'OK') {
     const errs = (r.Errors?.Error || []).map((e) => (typeof e === 'object' ? `${e['#text'] ?? ''}${e.Number ? ` (${e.Number})` : ''}` : String(e)));
-    throw new HttpError(502, `Namecheap API error: ${errs.join('; ') || 'unknown error'}`, 'NAMECHEAP');
+    const text = errs.join('; ') || 'unknown error';
+    throw new HttpError(502, `Namecheap API error: ${text}${apiErrorHint(text)}`, 'NAMECHEAP');
   }
   return r.CommandResponse || {};
 }
@@ -288,7 +315,49 @@ function sweepPreviews() {
   for (const [id, p] of previews) if (p.expires <= now) previews.delete(id);
 }
 
-export async function createPreview({ domain, host, action, ip, ttl }) {
+// ---------------------------------------------------------------- per-job status
+
+/**
+ * Remember the last "create at Namecheap" outcome on the job row (jobs.dns_json),
+ * so the dashboard can show it after the toast is gone and offer a retry.
+ * status: 'ok' | 'pending' (previewed, not applied yet) | 'error'.
+ */
+export function setJobDnsStatus(jobId, status, message) {
+  const id = Number(jobId);
+  if (!Number.isInteger(id) || id < 1) return;
+  const value = JSON.stringify({ status, message: String(message || '').slice(0, 500), at: new Date().toISOString() });
+  const res = db.prepare('UPDATE jobs SET dns_json = ? WHERE id = ?').run(value, id);
+  if (res.changes) bus.emit('jobs.changed');
+}
+
+/**
+ * Create a preview. With jobId (the "create this subdomain at Namecheap" flow of a
+ * job), the outcome is also stored on the job and failures go to the activity log.
+ */
+export async function createPreview({ domain, host, action, ip, ttl, jobId }) {
+  if (!jobId) return buildPreview({ domain, host, action, ip, ttl });
+  const name = `${normalizeHost(host)}.${normalizeDomain(domain)}`;
+  try {
+    const p = await buildPreview({ domain, host, action, ip, ttl, jobId });
+    if (action === 'add') {
+      if (p.added.length) setJobDnsStatus(jobId, 'pending', 'Previewed but not applied yet');
+      else setJobDnsStatus(jobId, 'ok', 'Record already exists at Namecheap');
+    }
+    return p;
+  } catch (err) {
+    setJobDnsStatus(jobId, 'error', err.message);
+    logEvent({
+      type: 'dns.sethosts',
+      level: 'error',
+      jobId: Number(jobId),
+      message: `Could not prepare Namecheap change for ${name}: ${err.message}`,
+      data: { domain: normalizeDomain(domain), host: normalizeHost(host), action, code: err.code || null },
+    });
+    throw err;
+  }
+}
+
+async function buildPreview({ domain, host, action, ip, ttl, jobId }) {
   const d = normalizeDomain(domain);
   splitDomain(d); // validates
   if (action !== 'add' && action !== 'remove') throw badRequest('action must be "add" or "remove"');
@@ -311,6 +380,7 @@ export async function createPreview({ domain, host, action, ip, ttl }) {
     domain: d,
     host: h,
     action,
+    jobId: jobId ? Number(jobId) : null,
     emailType: current.emailType,
     before: current.hosts,
     after: diff.after,
@@ -349,6 +419,18 @@ export async function applyPreview(previewId) {
 }
 
 async function applyLocked(previewId, p) {
+  const trackJob = p.jobId && p.action === 'add';
+  try {
+    const out = await applyChecked(previewId, p);
+    if (trackJob) setJobDnsStatus(p.jobId, 'ok', `A record ${p.host}.${p.domain} → ${p.added[0]?.address ?? ''} created`);
+    return out;
+  } catch (err) {
+    if (trackJob) setJobDnsStatus(p.jobId, 'error', err.message);
+    throw err;
+  }
+}
+
+async function applyChecked(previewId, p) {
   if (!previews.has(previewId)) throw new HttpError(410, 'Preview expired or not found; create a new preview', 'PREVIEW_EXPIRED');
   const live = await getHosts(p.domain);
   if (!sameHostList(live.hosts, p.before)) {
@@ -362,6 +444,7 @@ async function applyLocked(previewId, p) {
     logEvent({
       type: 'dns.sethosts',
       level: 'error',
+      jobId: p.jobId,
       message: `setHosts failed for ${p.domain}: ${err.message}`,
       data: { domain: p.domain, host: p.host, action: p.action, backupFile },
     });
@@ -370,6 +453,7 @@ async function applyLocked(previewId, p) {
   previews.delete(previewId);
   logEvent({
     type: 'dns.sethosts',
+    jobId: p.jobId,
     message: `${p.action === 'add' ? 'Set' : 'Removed'} ${p.host === '@' ? p.domain : `${p.host}.${p.domain}`} via setHosts (${p.after.length} records)`,
     data: { domain: p.domain, host: p.host, action: p.action, added: p.added, removed: p.removed, backupFile },
   });

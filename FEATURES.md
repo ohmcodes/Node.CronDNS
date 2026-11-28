@@ -32,6 +32,8 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Structured mode (Namecheap DDNS URL built in code, XML reply checked) | Done |
 | Raw shell mode with `{{IP}}` placeholder, timeout and output cap (opt-in) | Done |
 | DDNS password encrypted at rest, masked in previews | Done |
+| Domains list with one saved Dynamic DNS password per domain; domain dropdown in the job form | Done |
+| Optional per-job password override | Done |
 | Overlap prevention (a job never runs twice at once) | Done |
 | Last result with DNS-vs-live-IP match | Done |
 | Other DNS providers (Cloudflare, DuckDNS, ...) | Idea |
@@ -56,6 +58,8 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | JSON backup before every setHosts | Done |
 | Backup list and one-click restore | Done |
 | Job is kept if the Namecheap delete fails | Done |
+| Create-at-Namecheap outcome stored per job, failure dialog, retry button on each row | Done |
+| Single "Namecheap username" setting (used as ApiUser and UserName) | Done |
 | API key encrypted at rest | Done |
 | Sandbox mode (`NAMECHEAP_SANDBOX`) | Done |
 
@@ -98,7 +102,7 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Multi-stage `node:lts-alpine` image, no native modules | Done |
 | Non-root, tini, `/healthz` healthcheck | Done |
 | Compose: read-only root fs, `cap_drop: ALL`, `no-new-privileges`, log rotation | Done |
-| Persistent `./data` volume (SQLite, secrets, backups) | Done |
+| Persistent `./crondns-data` volume, folder set by `HOST_DATA_DIR` (SQLite, secrets, backups) | Done |
 | Auto-generated secrets when not set in `.env` | Done |
 | nginx and Caddy reverse proxy examples | Done |
 | Prebuilt image on a container registry | Planned |

@@ -31,7 +31,7 @@ Requires Docker with Compose v2.
 git clone https://github.com/ohmcodes/Node.CronDNS.git
 cd Node.CronDNS
 cp .env.example .env            # then edit .env
-mkdir -p data && sudo chown 1000:1000 data   # Linux only: the container runs as uid 1000
+mkdir -p crondns-data && sudo chown -R 1000:1000 crondns-data   # Linux only: the container runs as uid 1000
 docker compose up -d --build
 docker compose logs crondns     # copy the one-time DEPLOY TOKEN
 ```
@@ -64,6 +64,7 @@ All settings live in `.env`. See [.env.example](.env.example) for comments on ea
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `HOST_DATA_DIR` | `./crondns-data` | Folder on the Docker host for the database, keys and backups |
 | `HOST_PORT` | `3015` | Port published on the Docker host (the one you browse to) |
 | `PORT` | `3015` | Port the app listens on; fixed to 3015 inside Docker, only change it for `npm start` |
 | `NODE_ENV` | `production` | `development` enables the fake-IP debug endpoint |
@@ -92,10 +93,10 @@ Generate a key: `openssl rand -hex 32` or `node -e "console.log(require('crypto'
 ## Security notes
 
 - The port is published on **every interface**. Do not expose it to the internet as plain HTTP. Use a firewall, or a TLS reverse proxy ([deploy/](deploy/README.md) has nginx and Caddy examples) with `COOKIE_SECURE=true` and `TRUST_PROXY=true`.
-- Back up `data/`. It holds the database and, if you did not set the keys in `.env`, `secrets.json`. Without the encryption key, stored API keys and DDNS passwords cannot be decrypted.
+- Back up `crondns-data/`. It holds the database and, if you did not set the keys in `.env`, `secrets.json`. Without the encryption key, stored API keys and DDNS passwords cannot be decrypted.
 - Keep `ALLOW_SHELL_COMMANDS=false` unless you need it. With it on, admin access means shell access inside the container, and shell commands can read `/data` (database, backups, `secrets.json`) and the host's `/proc` mounted at `/host/proc`.
-- Unless `ENCRYPTION_KEY` and `SESSION_SECRET` are set in the environment, the encryption key and session secret are generated into `/data/secrets.json`, next to the encrypted data. Set both in `.env` (or as Docker secrets) so a copy of `data/` alone does not expose the stored API keys and DDNS passwords.
-- Create `./data` **before** the first `docker compose up`. On Linux run `mkdir -p data && sudo chown 1000:1000 data`; otherwise the non-root container cannot write to it and crash-loops.
+- Unless `ENCRYPTION_KEY` and `SESSION_SECRET` are set in the environment, the encryption key and session secret are generated into `/data/secrets.json`, next to the encrypted data. Set both in `.env` (or as Docker secrets) so a copy of `crondns-data/` alone does not expose the stored API keys and DDNS passwords.
+- Create `./crondns-data` **before** the first `docker compose up`. On Linux run `mkdir -p crondns-data && sudo chown -R 1000:1000 crondns-data`; otherwise the non-root container cannot write to it and crash-loops.
 - Behind nginx on a port other than 443 (e.g. `https://host:8443`), use `proxy_set_header Host $http_host;` so the port is kept and the WebSocket origin check passes. [deploy/nginx.conf.example](deploy/nginx.conf.example) already does this.
 - Namecheap's `setHosts` **replaces every record** on a domain. CronDNS always reads, merges, shows a diff, and saves a backup first, but review each diff before you confirm it.
 
@@ -112,7 +113,7 @@ Generate a key: `openssl rand -hex 32` or `node -e "console.log(require('crypto'
 
 ```bash
 npm install
-npm run dev      # http://localhost:3015, data in ./data
+npm run dev      # http://localhost:3015, data in ./crondns-data
 npm test
 ```
 

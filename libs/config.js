@@ -34,8 +34,38 @@ function trustProxy(v) {
   return v; // e.g. "loopback", "10.0.0.0/8"
 }
 
-const dataDir = path.resolve(env.DATA_DIR || './data');
-fs.mkdirSync(dataDir, { recursive: true });
+const dataDir = path.resolve(env.DATA_DIR || './crondns-data');
+
+// Fail early with a fix the user can copy, instead of an EACCES stack trace from
+// whichever module happens to write first (secrets.json, the SQLite DB, backups).
+// Typical cause: Docker created the ./crondns-data bind mount as root, but the container
+// runs as the unprivileged "node" user (uid 1000).
+function ensureWritableDataDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const probe = path.join(dir, `.write-test-${process.pid}`);
+    fs.writeFileSync(probe, '');
+    fs.unlinkSync(probe);
+  } catch (err) {
+    if (err.code !== 'EACCES' && err.code !== 'EPERM' && err.code !== 'EROFS') throw err;
+    const uid = typeof process.getuid === 'function' ? process.getuid() : '?';
+    console.error(
+      [
+        '',
+        `CronDNS cannot write to its data folder ${dir} (${err.code}).`,
+        `It runs as uid ${uid}, which must own that folder.`,
+        'With Docker, fix it on the host, in the folder that holds docker-compose.yaml:',
+        '    docker compose down',
+        '    mkdir -p crondns-data && sudo chown -R 1000:1000 crondns-data',
+        '(or the folder you set as HOST_DATA_DIR in .env)',
+        '    docker compose up -d',
+        '',
+      ].join('\n'),
+    );
+    process.exit(1);
+  }
+}
+ensureWritableDataDir(dataDir);
 
 // Load or create persisted secrets for the ones not supplied via env.
 function resolveSecrets() {

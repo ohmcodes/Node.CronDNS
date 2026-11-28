@@ -53,7 +53,9 @@ npm run dev
 
 For local runs, edit `.env`:
 
-- Remove or blank `DATA_DIR`. It then defaults to `./data` in the repo (git-ignored).
+- Remove or blank `DATA_DIR`. It then defaults to `./crondns-data` in the repo (git-ignored).
+
+Schema v2 adds `jobs.dns_json` (last create-at-Namecheap outcome). Saved Dynamic DNS passwords live in the `settings` table under `ddnsPasswords` (see `functions/ddnsPasswords.js`).
 - Set `NODE_ENV=development` to enable `POST /api/debug/ip`, which fakes an IP change.
 - Keep `COOKIE_SECURE=false` for `http://localhost`.
 

@@ -4,7 +4,7 @@ import * as ws from './ws.js';
 import { initLayout, ipStore, metaStore, onSettings } from './layout.js';
 import { createJobsTable } from './jobs-table.js';
 import { createMetricsPanel } from './metrics.js';
-import { openJobForm } from './job-form.js';
+import { openJobForm, createAtNamecheap } from './job-form.js';
 import { openSettings } from './settings.js';
 import { openModal, totpField, isStepUpError } from './modal.js';
 import { requestPreview, renderDiff } from './dns-diff.js';
@@ -19,6 +19,7 @@ const table = createJobsTable(document.getElementById('jobs'), {
   getLiveIp: liveIp,
   onEdit: (job) => openJobForm({ job, meta: metaStore.get(), liveIp: liveIp() }).then((saved) => saved && table.upsert(saved)),
   onDelete: deleteFlow,
+  onNamecheap: (job) => createAtNamecheap(job, liveIp()),
 });
 const metrics = createMetricsPanel(document.getElementById('metrics'));
 

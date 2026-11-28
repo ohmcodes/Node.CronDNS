@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Domains with saved Dynamic DNS passwords:** Settings → Domains stores each domain's Dynamic DNS password once (encrypted). Add entry now picks the domain from a dropdown, with **+ Add domain…** to add a new one and its password inline; jobs use the domain's password unless given their own.
+- **Namecheap failures are visible and retryable:** when "Also create this subdomain at Namecheap" fails, a dialog shows the reason with Retry and Open settings, the job row keeps a **Namecheap failed** badge, the failure is logged in Activity, and a new cloud button on each row retries it.
+- **Clearer Namecheap errors:** IP-whitelist, API-key and username errors now say what to fix.
+
+### Changed
+- **Settings:** the separate "API user" and "Username" fields are now one **Namecheap username** field, with step-by-step help and a note that your Namecheap password is not needed.
 - **Metrics:** each panel's graph now follows the tile or meter you click (CPU, memory, swap, load, network, each disk, container PIDs). CPU is shown by default.
 - **Jobs CSV import/export:** export every job (DDNS passwords and shell commands only with a 2FA code) and import a CSV with a dry-run preview of new, updated, unchanged and invalid rows. Rows match by domain + subdomain; blank secrets keep the stored ones.
 - **Pagination:** the jobs table and the Activity log have a pager with first/previous/numbered/next/last buttons and a rows-per-page choice that is remembered in the browser.
@@ -15,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Log retention:** `LOG_RETENTION` takes days, weeks, months or years (`30d`, `12w`, `6m`, `1y`, `0` = forever), and `LOG_MAX_EVENTS` caps the number of events kept. Pruning now runs hourly.
 
 ### Changed
+- **Data folder renamed:** the host folder is now `./crondns-data` instead of `./data`, so it can't clash with another project's `data` folder, and it can be changed with `HOST_DATA_DIR` in `.env`. Inside the container it is still `/data`. Existing installs: stop the container and run `mv data crondns-data`, or set `HOST_DATA_DIR=./data`.
+- **Unwritable data folder:** instead of an `EACCES` stack trace, startup now says the data folder is not writable and prints the `chown` fix.
 - **Port 3015:** CronDNS now uses port 3015 by default, both inside the container and on the host. The published port has its own setting, `HOST_PORT` in `.env`, so a `PORT` exported by a shell or deploy tool can no longer override it.
 - `LOG_RETENTION_DAYS` is replaced by `LOG_RETENTION`; the old name still works when the new one is unset.
 

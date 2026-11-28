@@ -20,6 +20,7 @@ import { normalizeDomain, normalizeHost, fqdn } from '../libs/validate.js';
 import { toCsv, parseCsv, csvValue } from '../libs/csv.js';
 import { logEvent } from '../libs/events.js';
 import { validateBody, createJob, updateJob } from './jobs.js';
+import { getDomainPassword } from './ddnsPasswords.js';
 
 export const CSV_COLUMNS = ['domain', 'subdomain', 'description', 'mode', 'schedule', 'enabled', 'ddns_password', 'raw_command'];
 export const MAX_IMPORT_ROWS = 1000;
@@ -51,7 +52,8 @@ export function exportJobsCsv({ includeSecrets = false } = {}) {
     r.mode,
     r.schedule,
     r.enabled ? 'true' : 'false',
-    includeSecrets && r.mode === 'structured' ? safeDecrypt(r.password_enc) : '',
+    // The password the job actually uses: its own, else the one saved for its domain.
+    includeSecrets && r.mode === 'structured' ? safeDecrypt(r.password_enc) || getDomainPassword(r.domain) || '' : '',
     includeSecrets && r.mode === 'shell' ? safeDecrypt(r.raw_command_enc) : '',
   ]);
   return { csv: toCsv(CSV_COLUMNS, rows), count: rows.length };
@@ -135,7 +137,7 @@ export function planImport(text) {
         if (existing.mode !== v.mode) changes.push('mode');
         if (existing.schedule !== v.schedule) changes.push('schedule');
         if (!!existing.enabled !== !!v.enabled) changes.push('enabled');
-        if (body.mode === 'structured' && body.password && body.password !== safeDecrypt(existing.password_enc)) changes.push('password');
+        if (body.mode === 'structured' && body.password && body.password !== (safeDecrypt(existing.password_enc) || getDomainPassword(existing.domain))) changes.push('password');
         if (body.mode === 'shell' && body.rawCommand && body.rawCommand.trim() !== safeDecrypt(existing.raw_command_enc)) changes.push('command');
         out.action = changes.length ? 'update' : 'unchanged';
         if (changes.length) {

@@ -78,6 +78,11 @@ const MIGRATIONS = [
     at TEXT NOT NULL
   );
   `,
+  // v2: last "create at Namecheap" outcome per job ({ status, message, at }), so a
+  // failed or unfinished setHosts stays visible and can be retried from the table.
+  `
+  ALTER TABLE jobs ADD COLUMN dns_json TEXT;
+  `,
 ];
 
 function migrate(db) {
