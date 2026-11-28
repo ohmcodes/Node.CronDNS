@@ -72,3 +72,12 @@ test('storageStatus flags an unmounted data folder in Docker', () => {
   assert.match(st.warning, /not mounted/);
   assert.equal(storageStatus({ dataDir: '/x', inDocker: false, dbExisted: true }).warning, null);
 });
+
+test('only one job per domain + subdomain', async () => {
+  const { updateJob } = await import('../functions/jobs.js');
+  assert.throws(() => mk('a'), (err) => err.status === 409 && err.code === 'DUPLICATE' && /already exists/.test(err.message));
+  assert.throws(() => mk('A'), (err) => err.code === 'DUPLICATE', 'case-insensitive');
+  // Renaming another job onto an existing host is refused; saving a job unchanged is fine.
+  assert.throws(() => updateJob(b.id, { domain: 'order.com', subdomain: 'a', schedule: '*/5 * * * *', enabled: false }), (err) => err.code === 'DUPLICATE');
+  assert.doesNotThrow(() => updateJob(b.id, { domain: 'order.com', subdomain: 'b', schedule: '*/5 * * * *', enabled: false }));
+});

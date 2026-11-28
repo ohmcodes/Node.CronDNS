@@ -10,7 +10,7 @@ import { el, html, raw, busy, fqdn } from './util.js';
 import { toast } from './toast.js';
 
 const TEMPLATE = 'domain,subdomain,description,mode,schedule,enabled,ddns_password,raw_command\r\n'
-  + 'example.com,home,Home router,structured,*/5 * * * *,true,YOUR-DDNS-PASSWORD,\r\n';
+  + 'example.com,home,Home router,structured,*/30 * * * *,true,YOUR-DDNS-PASSWORD,\r\n';
 
 function downloadBlob(blob, filename) {
   const url = URL.createObjectURL(blob);

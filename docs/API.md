@@ -62,7 +62,7 @@ Job object:
 }
 ```
 - `GET /api/jobs` → `Job[]`
-- `POST /api/jobs` `{ domain, subdomain, description, mode, password?, rawCommand?, schedule, enabled }` → `Job`. `domain` must be the registered domain (SLD + TLD, e.g. `example.com`; `sub.example.com` → 400). `subdomain` may contain `_` labels (e.g. `_dmarc`). Shell mode is rejected with 403 unless `ALLOW_SHELL_COMMANDS=true`.
+- `POST /api/jobs` `{ domain, subdomain, description, mode, password?, rawCommand?, schedule, enabled }` → `Job`. `domain` must be the registered domain (SLD + TLD, e.g. `example.com`; `sub.example.com` → 400). `subdomain` may contain `_` labels (e.g. `_dmarc`). Shell mode is rejected with 403 unless `ALLOW_SHELL_COMMANDS=true`. A second job for the same domain + subdomain is refused with 409 `DUPLICATE` (also on `PUT` when renaming onto an existing host).
 - `password` is optional when a password is saved for the domain (see Settings below). `rememberPassword: true` saves the given password for the whole domain instead of on the job.
 - `PUT /api/jobs/:id` takes the same body. An empty or missing `password` keeps the stored one; `useDomainPassword: true` drops the job's own password so it uses the domain's. Returns `Job`.
 - `PATCH /api/jobs/:id/enabled` `{ enabled }` → `Job`

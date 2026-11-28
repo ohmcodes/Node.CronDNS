@@ -169,10 +169,11 @@ The small dot next to the IP shows the live connection: **green** = connected; *
 Click **Add entry** and fill in:
 
 - **Domain**: pick it from the list. The list holds the domains saved under **Settings → Domains**. For a new one choose **+ Add domain…**, type the domain and its Dynamic DNS password (section 3.1) and click **Save domain**; it is then selected.
-- **Subdomain (host)**: for example `home`, or `@` for the bare domain
+- **Subdomain (host)**: for example `home`, or `@` for the bare domain. Each host can have only one job: if the subdomain already has one on that domain, the form says so right away and won't save; edit the existing job instead.
 - **Description**: optional note
 - **Dynamic DNS password**: comes from the domain, so there is nothing to type. Tick **Use a different Dynamic DNS password for this job only** only if this job really needs another one; it is stored encrypted on the job and wins over the domain's. Untick it later to go back to the domain's password.
 - **Schedule**: a 5-field cron expression. Presets are offered, and the form shows the next three run times. Examples:
+  - `*/30 * * * *` every 30 minutes (the default for new jobs)
   - `*/5 * * * *` every 5 minutes
   - `0 * * * *` every hour
   - `0 */6 * * *` every 6 hours

@@ -10,6 +10,7 @@ import { openSettings } from './settings.js';
 const PRESETS = [
   { label: 'Every 5m', expr: '*/5 * * * *' },
   { label: 'Every 15m', expr: '*/15 * * * *' },
+  { label: 'Every 30m', expr: '*/30 * * * *' },
   { label: 'Hourly', expr: '0 * * * *' },
   { label: 'Daily', expr: '0 3 * * *' },
 ];
@@ -46,7 +47,8 @@ export function openJobForm({ job = null, meta = null, liveIp = null } = {}) {
       </div>
       <div class="field">
         <label class="label" for="${id('sub')}">Subdomain</label>
-        <input id="${id('sub')}" name="subdomain" required autocomplete="off" spellcheck="false" placeholder="home">
+        <input id="${id('sub')}" name="subdomain" required autocomplete="off" spellcheck="false" placeholder="home" aria-describedby="${id('dup')}">
+        <p class="error-text hidden" id="${id('dup')}" role="alert" data-role="dup"></p>
       </div>
     </div>
     <div class="add-domain hidden" data-role="add-domain">
@@ -123,7 +125,7 @@ export function openJobForm({ job = null, meta = null, liveIp = null } = {}) {
   // Initial values (the domain <select> is filled once the saved domains load)
   f('subdomain').value = job?.subdomain || '';
   f('description').value = job?.description || '';
-  f('schedule').value = job?.schedule || '*/5 * * * *';
+  f('schedule').value = job?.schedule || '*/30 * * * *'; // default: every 30 minutes
   f('enabled').checked = job ? !!job.enabled : true;
   const mode = job?.mode === 'shell' && allowShell ? 'shell' : 'structured';
   form.querySelector(`input[name="mode"][value="${mode}"]`).checked = true;
@@ -177,6 +179,25 @@ export function openJobForm({ job = null, meta = null, liveIp = null } = {}) {
 
   f('domain').addEventListener('change', syncDomain);
   f('ownPassword').addEventListener('change', syncOwnPw);
+
+  // ---- Duplicate check: one job per domain + subdomain (the server enforces it too).
+  let existingJobs = [];
+  const dupBox = form.querySelector('[data-role="dup"]');
+  const duplicateOf = () => {
+    const d = f('domain').value;
+    const sub = f('subdomain').value.trim().toLowerCase();
+    if (!d || d === ADD || !sub) return null;
+    return existingJobs.find((j) => j.domain === d && j.subdomain === sub && (!editing || j.id !== job.id)) || null;
+  };
+  const syncDuplicate = () => {
+    const dup = duplicateOf();
+    dupBox.textContent = dup ? `${fqdn(dup.subdomain, dup.domain)} already has a job${dup.description ? ` ("${dup.description}")` : ''}. Edit that one instead, or choose another subdomain.` : '';
+    dupBox.classList.toggle('hidden', !dup);
+    f('subdomain').setAttribute('aria-invalid', String(!!dup));
+  };
+  f('subdomain').addEventListener('input', syncDuplicate);
+  f('domain').addEventListener('change', syncDuplicate);
+  get('/api/jobs').then((list) => { existingJobs = Array.isArray(list) ? list : []; syncDuplicate(); }).catch(() => {});
   form.querySelector('[data-role="add-domain-cancel"]').addEventListener('click', () => {
     openAddPanel(false);
     f('domain').value = lastDomain && [...f('domain').options].some((o) => o.value === lastDomain) ? lastDomain : '';
@@ -295,6 +316,8 @@ export function openJobForm({ job = null, meta = null, liveIp = null } = {}) {
     if (!body.domain) errs.push('Choose a domain, or add one with "+ Add domain…".');
     mark('subdomain', !SUB_RE.test(body.subdomain));
     if (!SUB_RE.test(body.subdomain)) errs.push('Enter a valid subdomain label (e.g. home, @ for the root).');
+    const dup = duplicateOf();
+    if (dup) { errs.push(`A job for ${fqdn(dup.subdomain, dup.domain)} already exists.`); mark('subdomain', true); }
     const keepsOwn = editing && job.hasPassword && job.domain === body.domain && f('ownPassword').checked;
     const ok = body.mode !== 'structured' || !body.domain || body.password || keepsOwn
       || (!f('ownPassword').checked && savedDomains.has(body.domain));

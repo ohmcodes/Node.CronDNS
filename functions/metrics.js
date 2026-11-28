@@ -143,16 +143,35 @@ function containerStats(nowMs) {
 
 // ---------------------------------------------------------------- host
 
+// Pseudo / virtual filesystems that are never a "disk".
+const PSEUDO_FS = /^(tmpfs|devtmpfs|overlay|squashfs|shm|efivarfs|sysfs|proc|cgroup2?|devpts|mqueue|nsfs|tracefs|debugfs|securityfs|pstore|bpf|fusectl|configfs|autofs|binfmt_misc|hugetlbfs)$/i;
+// Docker bind-mounts single files (/etc/hosts, /etc/hostname, /etc/resolv.conf)
+// and we mount the host's /proc and /sys under /host: none of those are disks.
+const NOT_A_DISK_MOUNT = /^\/(etc|proc|sys|dev|run|host)(\/|$)/;
+
+/**
+ * Real disks only, one entry per filesystem. Several mounts of the same device
+ * (e.g. /data plus Docker's /etc/hosts bind mounts) collapse into one, keeping
+ * the shortest mount path.
+ */
+export function realDisks(list) {
+  const byDevice = new Map();
+  for (const d of list || []) {
+    if (!(d.size > 0) || PSEUDO_FS.test(d.type || '') || NOT_A_DISK_MOUNT.test(d.mount || '')) continue;
+    const key = d.fs || `${d.size}:${d.used}`;
+    const prev = byDevice.get(key);
+    if (!prev || d.mount.length < prev.mount.length) byDevice.set(key, d);
+  }
+  return [...byDevice.values()].map((d) => ({ mount: d.mount, used: d.used, size: d.size }));
+}
+
 // Disks and OS info change slowly; cache to keep the 2s tick cheap.
 let diskCache = { at: 0, value: [] };
 async function disks() {
   if (Date.now() - diskCache.at < 30000) return diskCache.value;
   try {
     const list = await si.fsSize();
-    const seen = new Set();
-    const value = list
-      .filter((d) => d.size > 0 && !/^(tmpfs|devtmpfs|overlay|squashfs|shm)$/i.test(d.type || '') && !seen.has(d.mount) && seen.add(d.mount))
-      .map((d) => ({ mount: d.mount, used: d.used, size: d.size }));
+    const value = realDisks(list);
     // In a container every fs may be overlay; show the root at least.
     if (!value.length) {
       const root = list.find((d) => d.mount === '/');

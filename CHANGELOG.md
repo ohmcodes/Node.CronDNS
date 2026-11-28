@@ -16,12 +16,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Live updates without WebSockets:** when the WebSocket can't connect, the dashboard polls every 5 s (metrics, IP, jobs) and the status dot turns amber with an explanation. New `ALLOWED_ORIGINS` setting, and `X-Forwarded-Host` is accepted with `TRUST_PROXY`, for reverse proxies that rewrite the Host header.
 
 ### Fixed
+- **Metrics layout in Docker:** the Container column's tiles, chart and label spilled over the Host column. The host disk list no longer shows Docker's file mounts (`/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`), `efivars` or other pseudo filesystems, and mounts of the same disk appear once.
 - **"Waiting for metrics…" and a red status dot behind a reverse proxy:** the WebSocket was refused when the proxy changed the Host header; it now falls back to polling and logs the reason.
 - **Domains with saved Dynamic DNS passwords:** Settings → Domains stores each domain's Dynamic DNS password once (encrypted). Add entry now picks the domain from a dropdown, with **+ Add domain…** to add a new one and its password inline; jobs use the domain's password unless given their own.
 - **Namecheap failures are visible and retryable:** when "Also create this subdomain at Namecheap" fails, a dialog shows the reason with Retry and Open settings, the job row keeps a **Namecheap failed** badge, the failure is logged in Activity, and a new cloud button on each row retries it.
 - **Clearer Namecheap errors:** IP-whitelist, API-key and username errors now say what to fix.
 
 ### Changed
+- **One job per host:** Add entry warns as soon as the subdomain already has a job on that domain and won't save it; the API also refuses a duplicate with 409 `DUPLICATE`.
+- **Default schedule:** new jobs default to every 30 minutes (`*/30 * * * *`), with a new **Every 30m** preset. Existing jobs keep their schedule.
 - **Settings:** the separate "API user" and "Username" fields are now one **Namecheap username** field, with step-by-step help and a note that your Namecheap password is not needed.
 - **Metrics:** each panel's graph now follows the tile or meter you click (CPU, memory, swap, load, network, each disk, container PIDs). CPU is shown by default.
 - **Jobs CSV import/export:** export every job (DDNS passwords and shell commands only with a 2FA code) and import a CSV with a dry-run preview of new, updated, unchanged and invalid rows. Rows match by domain + subdomain; blank secrets keep the stored ones.

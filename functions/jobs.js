@@ -124,8 +124,15 @@ export function validateBody(body, existing = null) {
   return { domain, subdomain, description, mode, passwordEnc, rawEnc, domainPassword, schedule: cron.expr, enabled: enabled ? 1 : 0 };
 }
 
+/** One job per host: refuse a second job for the same domain + subdomain. */
+function assertUnique(domain, subdomain, exceptId = 0) {
+  const row = db.prepare('SELECT id FROM jobs WHERE domain = ? AND subdomain = ? AND id != ?').get(domain, subdomain, exceptId);
+  if (row) throw new HttpError(409, `A job for ${fqdn(subdomain, domain)} already exists (job #${row.id}). Edit that one instead.`, 'DUPLICATE');
+}
+
 export function createJob(body) {
   const v = validateBody(body);
+  assertUnique(v.domain, v.subdomain);
   if (v.domainPassword) saveDomainPasswordFor(v.domain, v.domainPassword);
   const now = new Date().toISOString();
   const res = db
@@ -149,6 +156,7 @@ export function createJob(body) {
 export function updateJob(id, body) {
   const existing = getJobRow(id);
   const v = validateBody(body, existing);
+  assertUnique(v.domain, v.subdomain, existing.id);
   if (v.domainPassword) saveDomainPasswordFor(v.domain, v.domainPassword);
   db.prepare(
     `UPDATE jobs SET domain = ?, subdomain = ?, description = ?, mode = ?, password_enc = ?, raw_command_enc = ?,
