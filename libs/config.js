@@ -108,6 +108,10 @@ const secrets = resolveSecrets();
 
 export const config = Object.freeze({
   port: int(env.PORT, 3015, 1, 65535),
+  // Interface to listen on. Empty = all interfaces (Docker). The desktop app sets 127.0.0.1.
+  bindHost: env.BIND_HOST || '',
+  // True when started by the Electron desktop app (see electron/main.js).
+  desktop: bool(env.CRONDNS_DESKTOP, false),
   nodeEnv: env.NODE_ENV || 'production',
   isDev: (env.NODE_ENV || '') === 'development',
   dataDir,

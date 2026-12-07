@@ -56,10 +56,12 @@ startIpMonitor();
 startScheduler();
 startHealthMonitor();
 
-server.listen(config.port, () => {
-  logger.info(`CronDNS listening on :${config.port} (data: ${config.dataDir}, env: ${config.nodeEnv})`);
+const onListening = () => {
+  logger.info(`CronDNS listening on ${config.bindHost || ''}:${config.port} (data: ${config.dataDir}, env: ${config.nodeEnv})`);
   logEvent({ type: 'system', message: 'CronDNS started', data: { version: getMeta().version, node: process.version } });
-});
+};
+if (config.bindHost) server.listen(config.port, config.bindHost, onListening);
+else server.listen(config.port, onListening);
 
 let shuttingDown = false;
 function shutdown(signal) {

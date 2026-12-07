@@ -1,0 +1,27 @@
+{
+  "appId": "com.ohmcodes.crondns",
+  "productName": "CronDNS",
+  "directories": { "output": "dist-desktop", "buildResources": "assets" },
+  "asar": false,
+  "extraMetadata": { "main": "electron/main.js" },
+  "files": [
+    "electron/*.js",
+    "server/**",
+    "routes/**",
+    "functions/**",
+    "libs/**",
+    "screens/**",
+    "public/**",
+    "assets/**",
+    "package.json"
+  ],
+  "win": {
+    "icon": "assets/icon.png",
+    "target": ["nsis", "portable"]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "perMachine": false
+  }
+}

@@ -74,6 +74,7 @@ All settings live in `.env`. See [.env.example](.env.example) for comments on ea
 | `SESSION_SECRET` | auto | Signs the session cookie. Auto-generated into `secrets.json` if empty |
 | `ENCRYPTION_KEY` | auto | 64 hex chars, AES-256-GCM key for stored secrets. Auto-generated if empty |
 | `COOKIE_SECURE` | `false` | Set `true` when served over HTTPS |
+| `BIND_HOST` | empty | Interface to listen on (empty = all; the desktop app uses `127.0.0.1`) |
 | `TRUST_PROXY` | `false` | Set `true` behind a reverse proxy |
 | `ALLOWED_ORIGINS` | empty | Extra origins allowed to open the live WebSocket (e.g. `https://dns.example.com`), for proxies that rewrite `Host` |
 | `SESSION_IDLE_MINUTES` | `30` | Idle logout |
@@ -90,6 +91,16 @@ All settings live in `.env`. See [.env.example](.env.example) for comments on ea
 | `HOST_PROC` / `HOST_SYS` | `/host/proc` / `/host/sys` | Read-only host mounts for host metrics |
 
 Generate a key: `openssl rand -hex 32` or `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+
+## Desktop app (failover)
+
+CronDNS also runs as a **desktop app** (Electron): a standalone copy on your PC, with a tray icon, that keeps your Dynamic DNS schedules running if the hosted site is down. It listens on 127.0.0.1 only and has its own data. See [docs/DESKTOP.md](docs/DESKTOP.md).
+
+```bash
+npm install
+npm run desktop        # run it
+npm run desktop:dist   # build a Windows installer
+```
 
 ## Security notes
 

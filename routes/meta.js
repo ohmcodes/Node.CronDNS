@@ -22,6 +22,7 @@ export function getMeta() {
     startedAt: startedAt.toISOString(),
     uptimeSec: Math.round((Date.now() - startedAt.getTime()) / 1000),
     inDocker,
+    desktop: config.desktop,
     allowShell: config.allowShell,
     nodeVersion: process.version,
     storage: { persistent: storage.persistent, mounted: storage.mounted, warning: storage.warning },

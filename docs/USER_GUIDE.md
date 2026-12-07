@@ -16,6 +16,7 @@ This guide covers installing CronDNS, preparing your Namecheap account, and usin
 10. [Themes](#10-themes)
 11. [Maintenance](#11-maintenance)
 12. [Troubleshooting](#12-troubleshooting)
+13. [Desktop app (failover)](#13-desktop-app-failover)
 
 ---
 
@@ -324,3 +325,14 @@ If you let CronDNS generate its keys, `crondns-data/secrets.json` is part of tha
 | Delete or Apply says "Invalid or already-used 2FA code" | Each code works once. Wait for the next code from your authenticator app. |
 | `Bind for 0.0.0.0:NNNN failed: port is already allocated` | Another program or container already uses that host port. Pick a free one with `HOST_PORT` in `.env`. If the port in the error is not the one in your `.env`, your shell or deploy tool exports that variable and it wins over `.env`: check with `echo $HOST_PORT` (PowerShell: `$env:HOST_PORT`). |
 | Deploy token not in logs | An admin already exists. Use the reset steps in section 2. |
+
+## 13. Desktop app (failover)
+
+If the hosted CronDNS goes down, your DNS records stop being updated and your subdomains stop following your IP. The desktop app is a second copy of CronDNS on your PC that keeps the schedules running.
+
+1. Install the CronDNS desktop app (or run `npm run desktop` from the repo).
+2. First start: copy the **setup token** from the dialog, create your admin account and set up 2FA, the same as section 1. It has its own account and its own data.
+3. Bring your jobs over: on the hosted CronDNS use **Export** with **Include DDNS passwords and shell commands**, then **Import** that file in the desktop app. Delete the file afterwards, it holds your passwords.
+4. Closing the window **hides** it to the tray icon; the schedules keep running. Right-click the tray icon to open it, open the data folder or log, turn on **Start with Windows**, or **Quit** (this stops the schedules).
+
+**Both copies run their schedules.** If the PC and the server are on the same network, nothing goes wrong. If they are on different networks, they overwrite each other's IP, so quit the desktop app (or switch its jobs off) while the hosted copy is healthy. Full details, building the installer and where the data lives: [DESKTOP.md](DESKTOP.md).

@@ -29,6 +29,7 @@ Status key: **Done** = shipped in the current release, **Planned** = accepted bu
 | Enable / disable toggle | Done |
 | Run now | Done |
 | Run all enabled jobs | Done |
+| Desktop app (Electron): standalone failover copy with tray, 127.0.0.1 only, Windows installer | Done |
 | Sortable columns, drag-and-drop row order, column visibility | Done |
 | Page sizes 10/20/30/50/100 | Done |
 | Export selected jobs; import skip-or-replace existing | Done |

@@ -13,7 +13,11 @@
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
     "test": "node --test \"test/**/*.test.js\"",
-    "reset-admin": "node scripts/reset-admin.js"
+    "reset-admin": "node scripts/reset-admin.js",
+    "desktop": "electron electron/main.js",
+    "desktop:smoke": "electron electron/main.js --smoke",
+    "desktop:dist": "npx --yes electron-builder --config electron/builder.json --win",
+    "desktop:icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "chart.js": "^4.6.2",
@@ -29,5 +33,8 @@
     "qrcode": "^1.5.4",
     "systeminformation": "^5.33.26",
     "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
   }
 }

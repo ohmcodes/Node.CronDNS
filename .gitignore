@@ -159,3 +159,6 @@ vite.config.ts.timestamp-*
 # CronDNS runtime data (SQLite DB, secrets, backups)
 data/
 crondns-data/
+
+# Desktop (Electron) build output
+dist-desktop/

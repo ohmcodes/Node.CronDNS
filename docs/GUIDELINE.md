@@ -192,3 +192,13 @@ The WebSocket is the fast path, not the only path. If it isn't open within 5 s, 
 ## 16. Say out loud whether data survived
 
 A redeploy that silently starts with an empty database looks like "it asks me to set up again". `libs/storage.js` checks whether `/data` is really a mount, and `server/index.js` logs whether the database already existed. Both are cheap and turn a mystery into a one-line answer.
+
+## 17. The desktop app wraps the server, it doesn't fork it
+
+`electron/main.js` runs the unchanged `server/index.js` as a child process under Electron's Node (`ELECTRON_RUN_AS_NODE`) and points a window at it. There is one codebase and one set of behaviours: a bug fixed in the server is fixed in the desktop app. The only server changes are two settings (`BIND_HOST`, `CRONDNS_DESKTOP`). Keep it that way: don't add desktop-only branches to routes or functions.
+
+Decisions worth remembering:
+- **Hide, don't quit, on window close.** The app exists to keep schedules running; the tray menu has the explicit Quit.
+- **127.0.0.1 only, random setup token per launch.** The desktop copy has no firewall or reverse proxy in front of it, so it must not listen on the network.
+- **Failover is "always run" by choice.** Two copies on different networks overwrite each other's IP; this is documented prominently rather than hidden behind clever detection.
+- **The child's cwd is the user data folder**, so `dotenv` never loads a developer's `.env` into a user's install.

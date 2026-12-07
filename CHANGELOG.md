@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Desktop app (Electron):** a standalone copy of CronDNS for your PC that runs in the system tray and keeps the Dynamic DNS schedules running when the hosted site is down. It uses its own data folder, listens on 127.0.0.1 only, shows a first-run setup token, restarts a crashed server and can start with Windows. Jobs move over with CSV export/import. `npm run desktop`, `desktop:smoke`, `desktop:dist` (Windows installer). New `BIND_HOST` setting. See [docs/DESKTOP.md](docs/DESKTOP.md).
 - **Run all:** one button runs every enabled job and reports which ones failed.
 - **Jobs table:** click a header to sort (ascending, descending, back to your order); drag rows by the ⋮⋮ handle (or use ↑/↓) to arrange them, saved on the server; a **Columns** menu hides/shows columns and also offers sorting on phones; page sizes 10, 20, 30, 50 and 100.
 - **Preferences saved to your account:** theme, page sizes, hidden columns, sorting, metrics graph and Activity live tail are stored on the server, so they survive refreshes, redeploys and other browsers.

@@ -78,7 +78,11 @@ await fetch('/api/debug/ip', {
 
 Every enabled job should run with the IP-change trigger, and the Activity screen should show an `ip.change` event.
 
-### Testing DDNS without touching real DNS
+### Desktop app
+
+`electron/` holds the Electron wrapper (`main.js`, `lib.js`, `builder.json`). It runs `server/index.js` as a child process under Electron's Node with `BIND_HOST=127.0.0.1`. Scripts: `npm run desktop`, `desktop:smoke`, `desktop:dist`, `desktop:icons`. Electron is a devDependency, so the Docker image (`npm ci --omit=dev`, and `electron` is in `.dockerignore`) never includes it. Details: [DESKTOP.md](DESKTOP.md).
+
+## Testing DDNS without touching real DNS
 
 Point `NAMECHEAP_DDNS_URL` at a local mock that returns Namecheap-style XML, for example `<interface-response><ErrCount>0</ErrCount></interface-response>`. For the API (`getHosts`/`setHosts`), use `NAMECHEAP_SANDBOX=true` with a sandbox account from sandbox.namecheap.com.
 

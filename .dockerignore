@@ -21,6 +21,8 @@ crondns-data
 secrets.json
 
 # Not needed at runtime
+electron
+dist-desktop
 test
 coverage
 .nyc_output

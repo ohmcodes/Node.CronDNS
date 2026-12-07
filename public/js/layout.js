@@ -215,8 +215,8 @@ function renderFooter() {
     footer.querySelector('#f-version').textContent = m.version ? `v${String(m.version).replace(/^v/, '')}` : '—';
     footer.querySelector('#f-node').textContent = m.nodeVersion || '—';
     const env = footer.querySelector('#f-env');
-    env.textContent = m.inDocker ? 'Docker' : 'Bare metal';
-    env.className = `badge ${m.inDocker ? 'info' : 'muted'}`;
+    env.textContent = m.inDocker ? 'Docker' : m.desktop ? 'Desktop' : 'Bare metal';
+    env.className = `badge ${m.inDocker || m.desktop ? 'info' : 'muted'}`;
     base = { uptimeSec: Number(m.uptimeSec) || 0, at: Date.now() };
   });
   const tick = () => {
